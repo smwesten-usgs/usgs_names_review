@@ -1,0 +1,392 @@
+# Design decisions
+
+Only significant decisions are recorded here: what was decided, why, and what was rejected.
+
+## Reference data: what the scripts consult, and what they do not
+
+### Consulted (the external data the code uses, plus the style guide that people read)
+
+| Source | What is used | How it is obtained |
+|---|---|---|
+| **GNIS (Geographic Names Information System)**, maintained under the U.S. Board on Geographic Names (BGN) | Domestic names: official name, variant names (renames, with the BGN decision date), feature class, state, county (including all counties of a multi-county feature) | Per-state bulk GeoPackage (`Gazetteer_<state>_GPKG`) from the public National Map S3 bucket. Downloaded once, then read locally. |
+| **Geolex (USGS National Geologic Map Database lexicon of geologic names)** | Geologic unit names, the usage strings recorded for each state, and unit age | Full unit list downloaded once from the NGMDB Geolex JSON API and cached locally |
+| **Suggestions to Authors, 8th ed. (STA8)** | Style rules for names, quoted with page numbers in decision 15 | Read by people from `reference/sta8.pdf`. No code queries it. |
+| **A flagged-term list** (a short word list in `gnis_state_checker.FLAGGED_TERMS`, currently one word) | Whole-text screen for potentially derogatory words | Lives in the code. It has no external source or owner yet. |
+
+Nothing else is queried by code. In particular, the live GNIS web service and the FSP guidance web pages are not used.
+
+### Not consulted (known gaps, not oversights)
+
+| Source | Would be needed for | Status |
+|---|---|---|
+| **GNIS historical features, BGN decisions list, and feature-description history** (tables that already sit inside the state GeoPackage) | Names of features that no longer exist or that were renamed, and the text of each decision | Present in the file, not read |
+| **GNIS foreign and undersea names** (NGA GEOnet Names Server, BGN Foreign Names, Undersea Features) | Reports about places outside the United States | Not referenced |
+| **Federal Register list of recognized Tribal entities (BIA)** and Tribal government sources | The formal names of Tribes, Bands, and Reservations | Not referenced. Tribal names always go to a person. |
+| **ITIS (Integrated Taxonomic Information System)** and similar (WoRMS, state lists, common-name authorities) | Biologic names | Not referenced |
+| **NHD, NHDPlus, and the Watershed Boundary Dataset** | Hydrologic names and HUC names as used in USGS hydrography products | Not referenced. NHD stream names derive from GNIS. |
+| **State geological survey lexicons and other geologic name sources** | State-specific geologic usage that Geolex does not record | Not referenced |
+| **U.S. Census (TIGER) and state or local road, airport, and facility data** | Roads, airports, locks and dams, businesses, and local features that are not in GNIS | Not referenced |
+| **Agency sources** (National Park Service, Forest Service, Fish and Wildlife Service names) | Units and facilities named by an agency | Not referenced |
+| **Organization names** (cooperating agencies, data sources, publishers) | Agency and organization names such as "South Dakota Department of Transportation" | No single authority exists. Planned: internal-consistency check only (decision 13). |
+| **NWIS (USGS National Water Information System)** | Streamgage and monitoring-location names and site numbers | Not referenced. Planned as a lower-priority extended check, current version only, through the newer USGS water data services. The legacy NWIS web services are not to be used (decision 13). |
+| **The USGS names-review guidance pages** (FSP) | The current requirements | Blocked to scripts. The steering file summarizes them secondhand. |
+
+An absent name is therefore a finding for a person ("not in GNIS"), not proof of an error.
+
+## 1. Candidates and flags, never "verified"
+
+Nothing the tools produce is verified. Each result is a candidate or a flag with provenance (source file,
+version or date, query). A person confirms every name and attests the review.
+
+*Why:* the databases are incomplete and change over time (a name can be renamed after a report is
+published), and the judgment calls (which same-named feature a sentence means, informal versus formal
+usage, Tribal names) cannot be settled by code.
+
+## 2. Hybrid design: code for the mechanical work, a person or assistant for judgment
+
+Code handles text extraction, scoping, GNIS and Geolex lookups, and the Word output. A person or an assistant
+handles figure reading, names that no database covers, Tribal names, and final wording. The tools must
+still produce a useful draft with no model at all (rows marked NOT VERIFIED).
+
+*Rejected:* an end-to-end LLM review. It cannot be reproduced or scored, and the lookups are better done
+against local data.
+
+## 3. Local bulk data, not live services
+
+* **GNIS:** use the per-state bulk GeoPackage files from the public National Map S3 bucket. The live service
+  returned false zeros for names that the bulk file contains, and its search caps results at 2,000 records.
+* **Geolex:** download the full unit list once from the NGMDB Geolex JSON API and keep a local copy. The
+  Geolex search page blocks scripts; the API does not. The API is not advertised and its terms of use have
+  not been checked, so the download is small, slow, and identifies itself (see decision 9).
+
+*Why:* reproducible, offline after the first download, and the lookups can be tested.
+
+## 4. County filtering uses `Gaz_InCounties`
+
+The `DomesticNames` table stores one county per feature, but many features lie in several counties (about
+7 percent of Wisconsin features). Filtering on the single stored county misses real matches.
+
+## 5. Input is PDF; metadata is FGDC CSDGM XML
+
+Reports are read from PDF with PyMuPDF. Word input was dropped. Only FGDC CSDGM XML is planned for data
+release metadata (ISO is not needed). README and XML readers are not built yet.
+
+## 6. Output contract: the two-table FSP Word document
+
+The output is a landscape Word document with Table 1 (names that need a change or could not be verified) and
+Table 2 (no action), five columns, an inconsistencies section, a reconciliation placeholder, and a draft
+notice. Reviewers already work in this layout. The tool writes a **worksheet** (`<report>_names_review_worksheet.docx`)
+that a reviewer completes and saves as the finished review (`<report>_names_review.docx`). The writer refuses to
+overwrite an existing file and never writes next to the source PDF unless given that path.
+
+*Rejected:* a bespoke report format.
+
+## 7. The draft keeps multi-word GNIS names only
+
+Single-word GNIS names (surnames, common place names) swamp the real findings. The scanner filters them
+with capitalization, lowercase-word, citation-context and variant-only tests, and the draft leaves them out.
+Names that are not in GNIS (roads, airports, locks and dams, local features) are not found without a
+separate pattern-harvest step, which is not built.
+
+## 8. Raster figures are flagged, not read
+
+A figure whose labels are raster images (a large embedded image with almost no text over it) is flagged
+with a warning. Reading the labels is a judgment step that needs rendered pages and zoomed crops. It is the
+step that depends most on the model used, because a misread name (for example Rush Lake read as Bush Lake)
+passes every database check.
+
+## 9. Configuration through environment variables, and a self-contained repo
+
+* `USGS_NAMES_REVIEW_DATA` sets where GNIS and Geolex data are stored (default: a folder in the home
+  directory). The data is large, fetched on first use, and kept out of git.
+* `USGS_NAMES_REVIEW_CONTACT` is added to the User-Agent sent to the Geolex API. No contact details are
+  stored in code.
+* The repository must not point at files elsewhere on a local drive.
+
+## 10. Packaging
+
+* The repository, distribution and import package are all named `usgs_names_review` (underscores, no hyphens,
+  so one spelling works everywhere).
+* `src/` layout, installed with `pip install -e .`. Runtime dependencies are `pymupdf` and `python-docx`
+  only. Tests need `pytest`; development uses `ruff` for linting and formatting (no black).
+* A dedicated mamba environment, `usgs_names_review`, keeps the dependency list known.
+
+## 11. Planned, not built: a benchmark of document and vetted-review pairs
+
+Accumulate published documents paired with carefully vetted reviews (stored as a strict CSV that can be read
+from, and written back to, the Word layout). Use them for regression testing, for comparing models on the
+judgment steps, and for a roadmap built from labeled misses. Keep frozen copies of the GNIS and Geolex files
+used, so scores are reproducible. Hold some pairs out of tuning. Use published documents only.
+
+## 12. Open question: location scope beyond a few counties
+
+The draft review narrows GNIS matches with a list of study-area counties. This works for a report on one lake
+or a few counties. It does not scale to a multistate or CONUS-level report: no short county list exists, the
+tools take a single state, and the same name occurs thousands of times nationally (Mill Creek, Spring Lake).
+
+Two jobs are mixed together in the lookup, and they scale differently:
+
+* **Spelling check** ("is this a GNIS name, and is it written as GNIS writes it?"). It needs no location. It
+  works at any scale, and it is the part that finds renames, "St." versus "Saint", and capitalization.
+* **Identity check** ("which feature does the sentence mean?"). It needs a location. This is the part that
+  breaks at large scale, and a person has to settle it anyway.
+
+Options to weigh (none chosen):
+
+1. **Several states.** Accept a list of states and search each state file. Simple, but the local data grows
+   (about 20 MB per state file) and same-name collisions grow with it.
+2. **Spatial extent instead of counties.** The GNIS file already carries coordinates and a spatial index.
+   Filter by a bounding box or polygon, for example from the FGDC metadata bounding coordinates, a
+   hand-drawn box, or a hydrologic unit. This handles multistate studies without listing counties.
+3. **Spelling check only, with ambiguity reported.** For a large study area, skip location narrowing, report
+   every spelling or rename finding, and mark same-name features as "several features share this name" for
+   a person. It is honest, but Table 1 gets long.
+4. **Context from the document.** Use nearby county, state, and place words, or figure coordinates, to rank
+   the candidate features.
+
+Direction agreed before testing: keep the spelling check location-free, accept a list of states, and use
+spatial extent (option 2) as the main way to narrow identity.
+
+### Test on a nine-state report (a USGS circular, 68 pages; Illinois, Iowa, Michigan, Minnesota, Missouri, Montana, North Dakota, South Dakota, Wisconsin)
+
+The report was scanned against each state's GNIS file with no county filter (multi-word names only).
+
+* **Names found:** 39 distinct multi-word GNIS names, about 10 per state file.
+* **Identity ambiguity:** 22 of the 39 names (56 percent) belong to more than one distinct GNIS feature once
+  the nine files are combined (counted by feature id, so a river that crosses states is one feature).
+  The worst are generic names: South Fork (14 features), White River (11), Red River (8), Rapid Creek (7).
+  The Great Lakes names also have several feature records each.
+* **Context cue:** keeping only features in states named on the same page resolved 8 of 34 name/page
+  occurrences (24 percent). It also removed the correct feature in some cases ("Lake Michigan" on a page that
+  names only Iowa leaves no candidate), so it is unreliable as a filter.
+* **Spatial extent:** the study area is the nine states, so an extent filter would be about the same as the
+  state list and would narrow almost nothing. It helps only when the extent is much smaller than the states
+  searched, as with a basin or a few counties.
+* **Noise from scanning every state:** small local features that share a name with a larger thing, for example
+  populated places called "New Mexico" and "Santa Fe", and ALL-CAPS figure labels ("LAKE ERIE").
+* **Organization names:** none of the cooperating-agency names matched a multi-word GNIS name. The state
+  names inside them are single words, which the scanner filters. The GNIS findings were not polluted.
+
+### Revised direction (to confirm)
+
+1. Keep the spelling check location-free, always.
+2. Accept a list of states.
+3. For a large study area, report identity ambiguity as a note, not as a "needs checking" finding. A name
+   whose spelling matches an official GNIS name goes to Table 2 with the note "N features share this name".
+   Today such a name goes to Table 1 as NOT VERIFIED, which would put about half of this report's names there.
+   A spelling difference, a rename, or a flagged term still goes to Table 1.
+4. Keep narrowing by counties as an option for small study areas, where it works well. A bounding-box
+   filter is not planned (see the tests below).
+
+### Second test: a river-corridor report (a USGS scientific investigations report, 74 pages, Upper Mississippi and Illinois Rivers)
+
+Scanned against the Illinois, Iowa, Wisconsin, Missouri, and Minnesota files.
+
+* **Same ambiguity rate:** 20 of 36 multi-word names (56 percent) belong to more than one distinct feature.
+  The worst are tributary names: Cedar Creek (67 features), Elkhorn Creek (11), Rock Island (9), Vermilion
+  River (9), Black River (9), Fox River (8).
+* **Context cue:** the page-state cue resolved 4 of 74 name/page occurrences.
+* **Spatial extent:** unlike the first report, the study area is a corridor, not whole states, so a bounding
+  box is a fair test. A generous hand-drawn box (37.0 to 46.0 N, 94.5 to 86.5 W) resolved 2 of the 20 names to a
+  single feature (Cedar Creek still had 51 of its 67 features inside). A tighter box resolved 1, and it
+  removed every feature of 2 names, which means it can hide the right answer. A box cannot follow a river.
+
+### Conclusion so far
+
+Two reports of different shapes give the same result: about 56 percent of the multi-word GNIS names are
+ambiguous at this scale, and neither a state list, page context, nor a bounding box resolves them.
+A corridor buffer around river geometry might work, but it needs data we do not have and would not help
+for names like Cedar Creek that occur dozens of times near any large river.
+
+Therefore build the ambiguity-as-a-note behavior (item 3 above) first. Treat narrowing by counties as an
+option for small study areas only. Do not build a bounding-box filter.
+
+Two reports are still a small sample, but the agreement between them is strong.
+
+### Implemented
+
+`draft_review` takes a list of states (`IA,IL,WI`). With a county list, a shared name is a Table 1 finding
+(unchanged behavior). With no county list, a shared name spelled exactly as an official GNIS name is a
+Table 2 row with the note "N features share this name (classes; states). Which one the report means was not
+checked." Renames, spelling differences, and flagged terms stay in Table 1. A geologic name is accepted if
+any study state records the usage in Geolex. Runs on the two reports above gave 4 Table 1 rows (corridor
+report, 37 rows in all) and 6 Table 1 rows (nine-state circular, 36 rows in all).
+
+Noise seen in those runs, not yet addressed:
+
+* ALL-CAPS figure labels ("LAKE ERIE", "FOREST COUNTY") are flagged as spelling differences.
+* A bare state name ("South Dakota") matches the variant name of the feature "State of South Dakota" and is
+  flagged.
+* A phrase that ends in a rank word but is not geology ("Working Group") is checked against Geolex and fails.
+* "St." versus "Saint" is flagged because GNIS spells "Saint". This is correct per GNIS, but a person may
+  prefer the USGS style for the place.
+
+## 13. Scope: the official names review first, then an extended tier
+
+The official USGS names review (under FSP) covers geographic, hydrologic, geologic, biologic, and Tribal
+names, plus potentially derogatory terms. It does not formally cover cooperator and other organization
+names. Reports still carry them in large numbers (one multistate circular names nine cooperating agencies
+six times each, plus data-source agencies, publishers, and universities), and a mangled or inconsistent
+organization name is an error somebody should hear about early, whoever owns the fix (author, editor, or
+typesetter).
+
+Decision: the package treats the work as two tiers, and the review document keeps them apart.
+
+* **Core tier:** the official names review. All current work and the priorities in the breadcrumbs belong
+  here.
+* **Extended tier (lower priority):** other name problems that are easy to find and that a person would want
+  flagged before publication. They go in a separate category in the review document, so they never
+  displace or get mistaken for official names-review findings.
+
+Extended-tier items, in rough order:
+
+1. **Organization names, internal consistency only.** Recognize organization names, give them their own
+   category (this also keeps them from showing up as stray geographic names), and check that each is
+   written the same way everywhere and matches the cooperator statement on the cover. No outside database.
+   External verification is deferred: no authority exists for organizations, and agencies are renamed.
+2. **NWIS station names and site numbers.** Check streamgage names and eight-digit site numbers against the
+   most recent NWIS record only (current names, not history). Use only the current USGS water data services
+   (the newer Water Data APIs). The legacy NWIS web services must not be used: they are retired or being
+   retired and may already be gone. Confirm the exact current service and its terms when this is built.
+   This is a new reference source and must be listed under "Consulted" when added.
+3. Other candidates raised so far (not committed to): consistent use of hyphens and dashes, abbreviations,
+   and citation formatting. These are outside "names" and are noted only so the idea is not lost.
+
+Tier-2 findings are always "candidate, not verified", like everything else here.
+
+## 14. Harvest of names that are not in GNIS or Geolex
+
+Many real names in a report are in no database: a creek that is not in GNIS, a road, an airport, a lodge, an
+organization. The harvest finds them in the text. It also compares the forms of each name inside the document,
+which finds spelling and capitalization slips that no database could (a figure label "OLD PRARIE ROAD" against
+"Old Prairie Road" in the text).
+
+Decisions:
+
+1. **Head words.** A phrase is classed by the word that says what kind of thing it names: "Creek" in Tower
+   Creek, "Road" in Old Prairie Road, "Department" or "Service" in an organization name. The geographic head
+   words are taken from GNIS itself (the common words that end official names, by feature class), not
+   invented. Organization head words are a short hand-written list.
+2. **Precision first.** Only phrases with a head word become rows in the worksheet tables. Every other
+   capitalized phrase goes to a separate candidates list for a person or an LLM to skim. (On one 92-page report
+   about 420 capitalized phrases were not covered by any row; most are headings, citations, and people's names.)
+3. **Capitalization.** Forms of a name are compared ignoring case, to decide they are the same name. Then:
+   * An ALL-CAPS figure label is not flagged for its capitalization (it is a common figure style), but its
+     spelling is still compared with the other forms.
+   * A mixed-case oddity ("HaSkell Lake", "Haskell lake", "Tower creek") is flagged against the form the
+     document uses most. These are minor findings and are listed under inconsistencies, not in Table 1.
+   * Assumption to confirm with a USGS editor: ALL-CAPS figure labels are acceptable.
+4. **Reproducible hand-off.** The tool writes a candidates file (CSV): one row per unclassified phrase, with
+   phrase, count, pages, an example sentence, and an empty `label` column. A person (for example in a
+   spreadsheet) or an LLM fills in the label (place, organization, method, person, noise, ...). The tool reads
+   the file back and adds the labeled names to the worksheet. This works with no LLM, keeps the labels for
+   audit, and lets two models be compared on the same file. A prompt-only step with no saved file was rejected
+   because it cannot be reproduced.
+5. **Organizations** are harvested in the same pass but go in the extended tier (decision 13): their own
+   category, and checked for consistency only.
+
+Build order, in small steps, each with tests (Haskell Lake is the first benchmark: it must find Tower Creek,
+Lakeland Airport, Peace Pipe Lane, Old Prairie Road, and the "PRARIE" variant, and it must not flag citation
+pairs such as "Batten and Lidwin"):
+
+1. Phrase extractor: capitalized runs with counts, pages, and a context sentence.
+2. Head-word lists (from GNIS) and the classifier.
+3. Compound plurals ("Booth and Buckskin Lakes" into two names, checked against GNIS).
+4. Form comparison and the inconsistencies list.
+5. The candidates CSV, written and read back.
+6. Worksheet integration, including the organization category.
+
+Revised build order (each step uses the one before it):
+
+1. Small fixes in the GNIS check, because everything calls it: retry a possessive apostrophe without it, and keep
+   Mount St. Helens as the one abbreviated Saint (Suggestions to Authors, p. 89). Built.
+2. Step 3, names implied by lists and pairs. Built (see below).
+3. Step 4, form comparison, on whole names: spelling, case, "&" and "and", a road's type word, an inserted initial.
+4. The informal-name finding (Suggestions to Authors, p. 88), using the cleaned lists from steps 3 and 4.
+5. Step 5, the candidates CSV, once the label set has settled.
+6. Step 6, the worksheet integration.
+7. Later: State abbreviations after place names, and organization-abbreviation consistency.
+
+Step 3 (built): a plural list ("Squirrel, Crawling Stone, Booth, and Buckskin Lakes", "Squirrel and Squaw Lakes",
+"Potomac and James Rivers") names each water body without spelling it out, so a database scan never sees them.
+`find_implied_names` turns each list into singular names and a pair of names that each end in a head word
+("Haskell Lake and Tower Creek") into its parts, then checks each implied name against GNIS. On Haskell Lake this
+finds Squaw Lake, which GNIS lists as a variant of Amber Lake, in the list "Squirrel and Squaw Lakes" (p. 14). With
+no county list it names 11 renamed lakes, so the harvest command takes `--counties` like the draft review.
+Known limit: a capitalized word that starts a sentence and is not in the starter list ("Again Booth and Buckskin
+Lakes") becomes part of the first name. Dropping leading words silently was rejected because it would hide names
+such as "Little Booth Lake".
+
+Status: steps 1 and 2 are built (`name_harvest.py`, with tests). On the Haskell Lake report the classifier
+puts Tower Creek (75 uses), Haskell Lake Lodge, Peace Pipe Lane, Lakeland Airport, Noble Lee Memorial Field,
+and Old Prairie Road in the geographic-not-in-GNIS group, 34 phrases in the organization group, 7 in the Tribal
+group, and 36 as citations, and it sets aside 15 phrases that look like a heading stuck to a GNIS name.
+Roads (added after review): GNIS holds no roads, and road names follow patterns ("State Highway 70", "County Highway
+D", "U.S. Highway 51", "Interstate 94"). The harvest keeps the number or letter with the name, ends the name there,
+splits glued ALL-CAPS map labels after a road word ("OLD PRARIE ROAD" | "STATE HIGHWAY 70"), and gives roads their
+own label, `road_name`. No road authority is consulted (county and state road data are on the "not consulted" list),
+so every road is for a person to check. Step 4 should also compare a road\'s base name across type words
+("Peace Pipe Lane" against "Peace Pipe Road"), because maps and reports disagree on these.
+
+Ampersands and brackets (added after review): "&" is read as "and" so that "Land Information & Mapping Department"
+is found whole, and both spellings share one key. A name written with "&" is listed under "Style flags" in the
+report, with the count of "&" and "and" forms. Suggestions to Authors (decision 15) does not discourage an
+ampersand in running text: it keeps one that is part of a company, publisher, or taxon-author name. So the flag
+means "compare with the organization's official spelling, and be consistent", not "error". Citations are left out
+of this flag. A run also ends at an opening bracket, so "Lidar (Vilas County ...)" and "Haskell Lake (Attig, 1985)"
+no longer run together.
+
+Known limits: ALL-CAPS figure labels are often glued into one long run ("OLD PRARIE ROAD STATE HIGHWAY"), which
+step 4 has to compare by window, not by whole phrase. Roughly 200 phrases remain unclassified (headings,
+people, methods, products).
+
+## 15. Style source: Suggestions to Authors, 8th edition (STA8)
+
+`reference/sta8.pdf` is Suggestions to Authors of the Reports of the U.S. Geological Survey, 8th edition (Donlin and
+others, 2020, 279 p.). Page numbers below are the printed numbers (PDF page minus 22). In this copy the printed
+pages 89 and 90 (the end of chapter 6) carry an "UNDER REVIEW" mark. Rules found only there are marked with a
+dagger and should be confirmed against the current edition before a finding is called an error.
+
+STA8 is read by people. No code queries it. Chapter 6 (geographic names) bears directly on a names review:
+
+| Rule | STA8 page | Status in the tools |
+|---|---|---|
+| USGS must use officially approved geographic names. Authors verify both that a name is approved and that it names the right feature. | 83 | The posture of the tools: check GNIS, leave "which feature" to a person |
+| The BGN databases are authoritative for spelling and capitalization, ahead of the GPO Style Manual. | 83 | GNIS spelling check |
+| All words of a name are capitalized except articles and prepositions inside it (Fond du Lac, Lake of the Ozarks). Plural forms are capitalized (Potomac and James Rivers, Great Lakes). | 87 | GNIS spelling check. Compound names are step 3 |
+| A name that is not officially recognized by the BGN is informal and is not capitalized (Hathaway canyon is informal; Hathaway Creek canyon is acceptable). | 88 | Not built. The harvest's `geographic_not_in_gnis` list is the input: each capitalized name there is missing from GNIS, or should be lowercase or marked informal |
+| Numbers in names are spelled out (Fourmile Run). | 88 | Not built |
+| Some names exist in hyphenated and unhyphenated forms. Use the BGN form. | 88-89 | GNIS spelling check |
+| No possessive apostrophe in a geographic name (Sallys Bend; Martha's Vineyard is the exception). † | 89 | Not built. The match keeps apostrophes, so "Sally's Bend" comes back "not in GNIS". It should retry without the apostrophe and say what GNIS holds |
+| No periods in a geographic name, and "Saint" is spelled out (Saint Augustine, not St. Augustine). Mount St. Helens is the one exception. † | 89 | Built through the GNIS spelling check ("St. Louis" becomes "Saint Louis"). The Mount St. Helens exception is not handled, so that name would be flagged wrongly |
+| The BGN gives one official name. Other forms are variant or informal. A variant or informal name may follow the official name in parentheses. An official name may not be put in parentheses. † | 89 | Renames and variants are flagged. The parentheses rule is not checked |
+| After a capitalized place name, a State is spelled out at first use in each stand-alone part of a publication, then the customary abbreviation is used (Mobile Bay, Ala.), not the two-letter postal code. | 86 | Not built |
+| Geographic-geologic names are capitalized (San Andreas Fault, Teapot Dome). Terms of indefinite extent are not. † | 89-90 | Not built |
+| A statement of cooperation goes on the cover and title page. | 1 | Not built (extended tier) |
+| An abbreviation of an agency or organization name must be used consistently once introduced. | 196 | Not built (extended tier). The harvest's organization list is the input |
+| An ampersand is retained when it is part of a company, publisher, or taxon-author name. No rule against it in running text was found. | 107, 204, 225, 235 | Style flag with a neutral note |
+
+Cheap, high-value checks to build next from this table: the informal-name rule (it uses the harvest as is), the
+apostrophe retry, the Mount St. Helens exception, State abbreviations after place names, and organization
+abbreviation consistency.
+
+## 16. Form comparison (harvest step 4) uses rapidfuzz
+
+The harvest compares the written forms of names in `form_comparison.py`. The aim is a simple check that catches most
+odd items, not all of them.
+
+- **Library.** `rapidfuzz` (Levenshtein distance) is the one added runtime dependency. Rejected: named-entity
+  recognition packages (spaCy, Stanza, Flair, NLTK). They need large model downloads, are trained on prose rather than
+  figure labels and ALL-CAPS text, and cannot tell us a name is missing from GNIS.
+- **Similar spellings.** Two names within two edits, compared without case, so ALL-CAPS labels are compared by
+  spelling only. An inner single-letter initial is dropped first ("Noble F. Lee" against "Noble Lee").
+- **Left out on purpose.** A pair where both names are in GNIS (both are real). Names that differ only in a short
+  designator or number word ("County Highway D" and "E", "Lake One" and "Two"). Plural list forms ("Lake" and "Lakes").
+  Line-break hyphens. Place names with a leading figure panel letter ("G. Tower Creek"). Not built: Lane versus Road.
+- **Unusual capitals.** A known name whose key matches but whose written form was never harvested ("Haskell lake").
+  Not flagged: ALL-CAPS text, all-lowercase text, text that starts in lowercase, and names that were only ever
+  harvested in ALL-CAPS.
+- **Known noise.** Headings in sentence case ("Synoptic flow survey"), and legend or panel labels that pair up
+  ("A. Layers", "Kh B. Layers"). A person skims the two short report sections.
+- **Legend joins.** A run now ends after "Package", because legends put entries on adjacent lines ("LAK Package" then
+  "Tower Creek represented with"). Other joined legend entries are not caught.

@@ -1,0 +1,25 @@
+Wrote examples\haskell_lake\sir20205024_names_review_worksheet.docx
+Rows: 48 (Table 1: 12, Table 2: 36)
+
+TABLE 1 (needs a change or could not be verified):
+  [Derogatory] squaw -> NOT VERIFIED: contains a flagged term. Check the current Board on Geographic Names decisions and the context on the listed pages.  (MS pp. 14, 15)
+  [Geographic] FOREST COUNTY -> Forest County  (MS p. 21)
+  [Geographic] IRON COUNTY -> Iron County  (MS p. 21)
+  [Geographic] ONEIDA COUNTY -> Oneida County  (MS pp. 15, 20, 21)
+  [Geographic] St. Germain -> Saint Germain  (MS pp. 75, 82)
+  [Geologic] Cooper Falls Formation -> NOT VERIFIED. Not a Geolex unit name. Possible spelling: Copper Falls Formation (confirm).  (MS p. 19)
+  [Geologic] Wildcat Lake member -> Wildcat Lake Member  (MS p. 22)
+  [Hydrologic] Spring lake -> NOT VERIFIED. 4 GNIS features share this name. Confirm which one the report means.  (MS p. 77)
+  [Hydrologic] Squaw Lake -> Amber Lake. Confirm that the report means this feature. Contains a flagged term (squaw): potentially derogatory.  (MS p. 15)
+  [Hydrologic] Three lake -> Three Lake  (MS p. 75)
+  [Hydrologic] White Sand Lake -> NOT VERIFIED. 2 GNIS features share this name. Confirm which one the report means.  (MS p. 15)
+  [Hydrologic] Whitefish Lake -> NOT VERIFIED. 2 GNIS features share this name. Confirm which one the report means.  (MS p. 26)
+
+TABLE 2 (no action):
+  Allequash Lake, Bear River, Booth Lake, Broken Bow Lake, Buckskin Lake, Crab Lake Member, Crawling Stone Lake, Fence Lake, Flambeau Lake, Haskell Lake, Ike Walton Lake, Jerms Lake, Kawaguesaga Lake, Lac du Flambeau, Lac du Flambeau Reservation, Lake Superior, Lake Tomahawk, Little Crawling Stone Lake, Little Trout Lake, Long Interlaken Lake, Manitowish Waters, Minocqua Lake, Papoose Lake, Pokegama Lake, Shishebogama Lake, Sparkling Lake, Squirrel Lake, Squirrel River, Tippecanoe Lake, Tomahawk Lake, Tomahawk River, Trout Lake, Vilas County, Wild Rice Lake, Wildcat Lake, Wildcat Lake Member
+
+WARNINGS:
+  The document ends inside a reference list (normal for a last section).
+  PDF page 16 (Figure 2. Monitoring well network and pe): large image with no text on it. Labels inside the figure were NOT extracted. Render the page and read it.
+  PDF page 84 (Figure 10.2. Boundary conditions, pilot ): large image with no text on it. Labels inside the figure were NOT extracted. Render the page and read it.
+  PDF page 87 (Figure 10.4. Map of hydraulic head obser): large image with no text on it. Labels inside the figure were NOT extracted. Render the page and read it.

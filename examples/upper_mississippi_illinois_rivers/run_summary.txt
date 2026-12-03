@@ -1,0 +1,15 @@
+Wrote examples\upper_mississippi_illinois_rivers\sir20255101_names_review_worksheet.docx
+Rows: 37 (Table 1: 4, Table 2: 33)
+
+TABLE 1 (needs a change or could not be verified):
+  [Geographic] St. Croix Falls -> Saint Croix Falls  (MS p. 16)
+  [Geographic] St. Louis -> Saint Louis  (MS pp. 5, 14, 16)
+  [Geographic] St. Paul -> Saint Paul  (MS p. 5)
+  [Geologic] World Climate Research Programme’s Working Group -> NOT VERIFIED. No Geolex unit has this name.  (MS p. 5)
+
+TABLE 2 (no action):
+  Black River, Cedar Creek, Cedar River, City of Clinton, Crow Wing, Des Moines, Elkhorn Creek, Fox River, Granite Falls, Great Lakes, Illinois River, Jump River, Kankakee River, Kaskaskia River, Kickapoo River, Kingston Mines, La Farge, Lake Michigan, Meramec River, Minnesota River, Mississippi River, Missouri River, New York, Raccoon River, Rock Island, Saint Croix River, Skunk River, Spoon River, Trempealeau River, Turkey River, Van Meter, Vermilion River, Yellow Medicine River
+
+WARNINGS:
+  The document ends inside a reference list (normal for a last section).
+  PDF page 40 (Figure 1.3. Composite panel figure compa): large image with no text on it. Labels inside the figure were NOT extracted. Render the page and read it.
