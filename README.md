@@ -3,7 +3,7 @@
 [Work in progress] Python tools and LLM steering documents to help conduct a USGS names review.
 
 Nothing these tools produce is "verified". They produce candidate names and flags with provenance,
-and a person confirms every name. The code here is partially based on earlier work of my Colleague A.L.
+and a person confirms every name. The code here is partially based on earlier work of my colleague A.L.
 
 This code shows that an approach like this can be useful in reducing the amount of work involved in a names review. However, it also demonstrates that there is really only so much that can be scripted... 
 
