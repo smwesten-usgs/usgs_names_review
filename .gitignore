@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Scratch output of examples/walkthrough_haskell_lake.py
+walkthrough_output/

@@ -1,7 +1,8 @@
 # Breadcrumbs: current state
 
-First written at the initial commit, last updated after harvest step 4 (276 tests pass; nothing after the initial
-commit is committed yet). It stands alone. Update it (or add a dated file) when something significant changes.
+First written at the initial commit, last updated after harvest step 4 and the walkthrough script (276 tests pass).
+The two commits after the initial one are pushed; the walkthrough script, `.gitignore` line and
+`examples/README.md` pointer are not committed yet. It stands alone. Update it (or add a dated file) when something significant changes.
 Decisions and their reasons are in `design_decisions.md`; coding and environment rules are in
 `expectations_for_kiro.md`.
 
@@ -25,6 +26,7 @@ data release. This package tests how far deterministic Python, plus an assistant
 | `draft_review` | Command that chains the above into a first-draft Word review: `python -m usgs_names_review.draft_review --help`. |
 | `name_harvest` | Steps 1 to 3 of decision 14 (step 3: names implied by lists, such as "Squirrel and Squaw Lakes"): finds capitalized phrases, sorts them by head word (geographic not in GNIS, road name, organization, system or datum, Tribal term, compound name, citation, geologic unit, extends a GNIS name, unclassified). Writes a Markdown report. Not yet in the worksheet. `python -m usgs_names_review.name_harvest --help`. |
 | `form_comparison` | Step 4 (decision 16), uses `rapidfuzz`: pairs of harvested names with close spellings (typos, an inserted initial) and known names written with unusual capitals. Its two sections are added to the harvest report. |
+| `examples/walkthrough_haskell_lake.py` | Not a module. An annotated start-to-finish script that runs `draft_review` and the harvest on the Haskell Lake report and writes to `walkthrough_output/` (git-ignored). The top-level README explains how to run it. |
 | `data_locations` | Where downloaded data is stored (`USGS_NAMES_REVIEW_DATA`). |
 
 `steering/names_review_procedure.md` is a draft procedure for an assistant or a person. It has not been run
@@ -86,7 +88,8 @@ code that catches most odd items, not all.
 
 ## Open questions for the repo owner
 
-* Whether and when to commit. Suggested split: code and tests first, then `design/`, `examples/`, `reference/`.
+* Commit the walkthrough script, and delete `examples/haskell_lake/sir20205024__harvest_output.md` (an old harvest
+  report that was committed by mistake; the walkthrough regenerates a current one).
 * `reference/sta8.pdf` is 12.7 MB and the example PDFs add about 18 MB.
 * Confirm the STA8 p.89 rules (Saint, apostrophe, period, informal names) against the current edition.
 * Whether CIR 1557 (9 states) may be added as an example. It is not in the repo. TCAAP and Michigan SWB are

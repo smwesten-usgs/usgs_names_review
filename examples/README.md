@@ -29,3 +29,10 @@ is refreshed every other month and the Word document carries the date of the run
 
 The reference data behind these examples: GNIS state files downloaded in early December 2026 and the Geolex
 unit list retrieved 2026-12-02.
+
+## Walkthrough script
+
+`walkthrough_haskell_lake.py` runs both passes on the Haskell Lake report (the worksheet from known names, then
+the harvest of names no database holds) in one annotated script. Read it top to bottom, then run
+`python examples/walkthrough_haskell_lake.py` from the repository root. It writes to a scratch folder,
+`walkthrough_output/`, which git ignores.
