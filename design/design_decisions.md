@@ -85,15 +85,26 @@ overwrite an existing file and never writes next to the source PDF unless given 
 
 Single-word GNIS names (surnames, common place names) swamp the real findings. The scanner filters them
 with capitalization, lowercase-word, citation-context and variant-only tests, and the draft leaves them out.
-Names that are not in GNIS (roads, airports, locks and dams, local features) are not found without a
-separate pattern-harvest step, which is not built.
+Names that are not in GNIS (roads, airports, locks and dams, local features) are found by the separate name
+harvest (decision 14). It is built through step 4 and is not yet part of the worksheet.
 
-## 8. Raster figures are flagged, not read
+## 8. Raster figures are found and rendered, but not read by code
 
-A figure whose labels are raster images (a large embedded image with almost no text over it) is flagged
-with a warning. Reading the labels is a judgment step that needs rendered pages and zoomed crops. It is the
-step that depends most on the model used, because a misread name (for example Rush Lake read as Bush Lake)
-passes every database check.
+`figure_pages` does three mechanical things. It finds pages whose figure labels are probably raster (a large
+embedded image with almost no text over it), and `draft_review` puts a warning for each such page in its run
+summary. It renders whole pages to PNG files, and it renders zoomed crops (for small labels), both in a scratch
+folder and never beside the author's file. Vector figures need none of this, because their labels are real text and
+`document_reader` already extracts them (including letter-by-letter rotated labels).
+
+The code does not read the pixels. There is no OCR. Reading a rendered page or crop is a judgment step for a person
+or an image-capable assistant, and `steering/names_review_procedure.md` tells the assistant how (render, crop at 260
+to 300 dpi, re-read when two readings are plausible, enter the name with a "[figure]" mark, and say so in the
+inconsistencies list if a figure cannot be read). This step depends most on the model used, because a misread name
+(for example Rush Lake read as Bush Lake) passes every database check. The steering procedure has not been run
+end to end, so the image-reading step is untested.
+
+*Rejected for now:* adding an OCR dependency. Raster labels are few, OCR errors would look like real misspellings,
+and the harvest and form comparison would then treat them as text.
 
 ## 9. Configuration through environment variables, and a self-contained repo
 
@@ -107,8 +118,8 @@ passes every database check.
 
 * The repository, distribution and import package are all named `usgs_names_review` (underscores, no hyphens,
   so one spelling works everywhere).
-* `src/` layout, installed with `pip install -e .`. Runtime dependencies are `pymupdf` and `python-docx`
-  only. Tests need `pytest`; development uses `ruff` for linting and formatting (no black).
+* `src/` layout, installed with `pip install -e .`. Runtime dependencies are `pymupdf`, `python-docx` and
+  `rapidfuzz` (decision 16). Tests need `pytest`; development uses `ruff` for linting and formatting (no black).
 * A dedicated mamba environment, `usgs_names_review`, keeps the dependency list known.
 
 ## 11. Planned, not built: a benchmark of document and vetted-review pairs
@@ -118,7 +129,11 @@ from, and written back to, the Word layout). Use them for regression testing, fo
 judgment steps, and for a roadmap built from labeled misses. Keep frozen copies of the GNIS and Geolex files
 used, so scores are reproducible. Hold some pairs out of tuning. Use published documents only.
 
-## 12. Open question: location scope beyond a few counties
+## 12. Location scope beyond a few counties (resolved: state list, ambiguity as a note)
+
+**Status:** decided and built (see "Implemented" below). The text up to "Revised direction" is the reasoning and
+test record from before the decision. It still says "the tools take a single state" and "none chosen", which
+described the code at that time. `draft_review` and `name_harvest` now take a list of states.
 
 The draft review narrows GNIS matches with a list of study-area counties. This works for a report on one lake
 or a few counties. It does not scale to a multistate or CONUS-level report: no short county list exists, the
@@ -167,7 +182,7 @@ The report was scanned against each state's GNIS file with no county filter (mul
 * **Organization names:** none of the cooperating-agency names matched a multi-word GNIS name. The state
   names inside them are single words, which the scanner filters. The GNIS findings were not polluted.
 
-### Revised direction (to confirm)
+### Revised direction (confirmed and built)
 
 1. Keep the spelling check location-free, always.
 2. Accept a list of states.
@@ -212,7 +227,7 @@ checked." Renames, spelling differences, and flagged terms stay in Table 1. A ge
 any study state records the usage in Geolex. Runs on the two reports above gave 4 Table 1 rows (corridor
 report, 37 rows in all) and 6 Table 1 rows (nine-state circular, 36 rows in all).
 
-Noise seen in those runs, not yet addressed:
+Noise seen in those runs, still present (the Haskell Lake worksheet has the first and third):
 
 * ALL-CAPS figure labels ("LAKE ERIE", "FOREST COUNTY") are flagged as spelling differences.
 * A bare state name ("South Dakota") matches the variant name of the feature "State of South Dakota" and is
@@ -285,7 +300,7 @@ Decisions:
 5. **Organizations** are harvested in the same pass but go in the extended tier (decision 13): their own
    category, and checked for consistency only.
 
-Build order, in small steps, each with tests (Haskell Lake is the first benchmark: it must find Tower Creek,
+Original build order, in small steps, each with tests (Haskell Lake is the first benchmark: it must find Tower Creek,
 Lakeland Airport, Peace Pipe Lane, Old Prairie Road, and the "PRARIE" variant, and it must not flag citation
 pairs such as "Batten and Lidwin"):
 
@@ -296,16 +311,18 @@ pairs such as "Batten and Lidwin"):
 5. The candidates CSV, written and read back.
 6. Worksheet integration, including the organization category.
 
-Revised build order (each step uses the one before it):
+Revised build order (each step uses the one before it). The step numbers match `breadcrumbs_current_state.md`:
 
-1. Small fixes in the GNIS check, because everything calls it: retry a possessive apostrophe without it, and keep
-   Mount St. Helens as the one abbreviated Saint (Suggestions to Authors, p. 89). Built.
-2. Step 3, names implied by lists and pairs. Built (see below).
-3. Step 4, form comparison, on whole names: spelling, case, "&" and "and", a road's type word, an inserted initial.
-4. The informal-name finding (Suggestions to Authors, p. 88), using the cleaned lists from steps 3 and 4.
-5. Step 5, the candidates CSV, once the label set has settled.
-6. Step 6, the worksheet integration.
-7. Later: State abbreviations after place names, and organization-abbreviation consistency.
+1. Extract capitalized runs. Built.
+2. Head-word classification. Built.
+3. Names implied by lists and pairs, plus the GNIS fixes that everything calls (retry a possessive apostrophe
+   without it, keep Mount St. Helens as the one abbreviated Saint, Suggestions to Authors p. 89). Built.
+4. Form comparison. Built in simplified form (decision 16): close spellings, an inserted initial, odd capitals,
+   and "&" with "and". Not built: a road's base name across type words.
+5. The informal-name finding (Suggestions to Authors, p. 88). Next.
+6. The candidates CSV, once the label set has settled. Not built.
+7. The worksheet integration, with an organization category. Not built.
+8. Later: State abbreviations after place names, and organization-abbreviation consistency.
 
 Step 3 (built): a plural list ("Squirrel, Crawling Stone, Booth, and Buckskin Lakes", "Squirrel and Squaw Lakes",
 "Potomac and James Rivers") names each water body without spelling it out, so a database scan never sees them.
@@ -317,7 +334,9 @@ Known limit: a capitalized word that starts a sentence and is not in the starter
 Lakes") becomes part of the first name. Dropping leading words silently was rejected because it would hide names
 such as "Little Booth Lake".
 
-Status: steps 1 and 2 are built (`name_harvest.py`, with tests). On the Haskell Lake report the classifier
+Status: steps 1 to 4 are built (`name_harvest.py` and `form_comparison.py`, with tests). The harvest writes a
+Markdown report (`--markdown-output`); nothing from it reaches the Word worksheet yet. On the Haskell Lake
+report the classifier
 puts Tower Creek (75 uses), Haskell Lake Lodge, Peace Pipe Lane, Lakeland Airport, Noble Lee Memorial Field,
 and Old Prairie Road in the geographic-not-in-GNIS group, 34 phrases in the organization group, 7 in the Tribal
 group, and 36 as citations, and it sets aside 15 phrases that look like a heading stuck to a GNIS name.
@@ -325,8 +344,8 @@ Roads (added after review): GNIS holds no roads, and road names follow patterns 
 D", "U.S. Highway 51", "Interstate 94"). The harvest keeps the number or letter with the name, ends the name there,
 splits glued ALL-CAPS map labels after a road word ("OLD PRARIE ROAD" | "STATE HIGHWAY 70"), and gives roads their
 own label, `road_name`. No road authority is consulted (county and state road data are on the "not consulted" list),
-so every road is for a person to check. Step 4 should also compare a road\'s base name across type words
-("Peace Pipe Lane" against "Peace Pipe Road"), because maps and reports disagree on these.
+so every road is for a person to check. Comparing a road's base name across type words
+("Peace Pipe Lane" against "Peace Pipe Road"), where maps and reports disagree, is not built.
 
 Ampersands and brackets (added after review): "&" is read as "and" so that "Land Information & Mapping Department"
 is found whole, and both spellings share one key. A name written with "&" is listed under "Style flags" in the
@@ -336,9 +355,11 @@ means "compare with the organization's official spelling, and be consistent", no
 of this flag. A run also ends at an opening bracket, so "Lidar (Vilas County ...)" and "Haskell Lake (Attig, 1985)"
 no longer run together.
 
-Known limits: ALL-CAPS figure labels are often glued into one long run ("OLD PRARIE ROAD STATE HIGHWAY"), which
-step 4 has to compare by window, not by whole phrase. Roughly 200 phrases remain unclassified (headings,
-people, methods, products).
+Known limits: ALL-CAPS figure labels are often glued into one long run. Road words split most of them, and the
+close-spelling comparison then finds "OLD PRARIE ROAD" against "Old Prairie Road". A comparison by sliding window,
+not by whole phrase, was not built. Figure legends put entries on adjacent lines, so names can join; runs now end
+after "Package" ("LAK Package" and "Tower Creek"), and other legend joins are not caught. Roughly 200 phrases
+remain unclassified (headings, people, methods, products).
 
 ## 15. Style source: Suggestions to Authors, 8th edition (STA8)
 
@@ -357,8 +378,8 @@ STA8 is read by people. No code queries it. Chapter 6 (geographic names) bears d
 | A name that is not officially recognized by the BGN is informal and is not capitalized (Hathaway canyon is informal; Hathaway Creek canyon is acceptable). | 88 | Not built. The harvest's `geographic_not_in_gnis` list is the input: each capitalized name there is missing from GNIS, or should be lowercase or marked informal |
 | Numbers in names are spelled out (Fourmile Run). | 88 | Not built |
 | Some names exist in hyphenated and unhyphenated forms. Use the BGN form. | 88-89 | GNIS spelling check |
-| No possessive apostrophe in a geographic name (Sallys Bend; Martha's Vineyard is the exception). † | 89 | Not built. The match keeps apostrophes, so "Sally's Bend" comes back "not in GNIS". It should retry without the apostrophe and say what GNIS holds |
-| No periods in a geographic name, and "Saint" is spelled out (Saint Augustine, not St. Augustine). Mount St. Helens is the one exception. † | 89 | Built through the GNIS spelling check ("St. Louis" becomes "Saint Louis"). The Mount St. Helens exception is not handled, so that name would be flagged wrongly |
+| No possessive apostrophe in a geographic name (Sallys Bend; Martha's Vineyard is the exception). † | 89 | Built. The GNIS check retries without the apostrophe and says what GNIS holds (`APOSTROPHE_RULE_NOTE`) |
+| No periods in a geographic name, and "Saint" is spelled out (Saint Augustine, not St. Augustine). Mount St. Helens is the one exception. † | 89 | Built through the GNIS spelling check ("St. Louis" becomes "Saint Louis"). Mount St. Helens is handled as the one exception (`STYLE_EXCEPTION_NAMES`) |
 | The BGN gives one official name. Other forms are variant or informal. A variant or informal name may follow the official name in parentheses. An official name may not be put in parentheses. † | 89 | Renames and variants are flagged. The parentheses rule is not checked |
 | After a capitalized place name, a State is spelled out at first use in each stand-alone part of a publication, then the customary abbreviation is used (Mobile Bay, Ala.), not the two-letter postal code. | 86 | Not built |
 | Geographic-geologic names are capitalized (San Andreas Fault, Teapot Dome). Terms of indefinite extent are not. † | 89-90 | Not built |
@@ -366,9 +387,9 @@ STA8 is read by people. No code queries it. Chapter 6 (geographic names) bears d
 | An abbreviation of an agency or organization name must be used consistently once introduced. | 196 | Not built (extended tier). The harvest's organization list is the input |
 | An ampersand is retained when it is part of a company, publisher, or taxon-author name. No rule against it in running text was found. | 107, 204, 225, 235 | Style flag with a neutral note |
 
-Cheap, high-value checks to build next from this table: the informal-name rule (it uses the harvest as is), the
-apostrophe retry, the Mount St. Helens exception, State abbreviations after place names, and organization
-abbreviation consistency.
+Built so far: the apostrophe retry and the Mount St. Helens exception. Cheap, high-value checks to build next from
+this table: the informal-name rule (it uses the harvest as is), State abbreviations after place names, and
+organization abbreviation consistency.
 
 ## 16. Form comparison (harvest step 4) uses rapidfuzz
 
@@ -388,5 +409,7 @@ odd items, not all of them.
   harvested in ALL-CAPS.
 - **Known noise.** Headings in sentence case ("Synoptic flow survey"), and legend or panel labels that pair up
   ("A. Layers", "Kh B. Layers"). A person skims the two short report sections.
+- **Initials.** A single capital letter and a period ("F.") no longer ends a name, so "Noble F. Lee Memorial Field"
+  stays one phrase.
 - **Legend joins.** A run now ends after "Package", because legends put entries on adjacent lines ("LAK Package" then
   "Tower Creek represented with"). Other joined legend entries are not caught.
