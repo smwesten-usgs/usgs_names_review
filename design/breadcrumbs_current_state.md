@@ -1,10 +1,49 @@
 # Breadcrumbs: current state
 
-First written at the initial commit, last updated after harvest step 4 and the walkthrough script (276 tests pass).
-The two commits after the initial one are pushed; the walkthrough script, `.gitignore` line and
-`examples/README.md` pointer are not committed yet. It stands alone. Update it (or add a dated file) when something significant changes.
+First written at the initial commit; last updated after harvest step 4, the walkthrough script, and the
+design-decisions refresh (276 tests pass, ruff clean). It stands alone. Update it (or add a dated file) when
+something significant changes. Everything is committed; the last commit (`03ceaeb`, the design-decisions update)
+was not pushed when this was written, so check `git status -sb`.
 Decisions and their reasons are in `design_decisions.md`; coding and environment rules are in
 `expectations_for_kiro.md`.
+
+## Resume here
+
+**To get running** (the README has the full environment steps):
+
+1. Activate the `usgs_names_review` mamba environment and run `python -m pip install -e .[test,dev]` if needed.
+2. Optionally set `USGS_NAMES_REVIEW_DATA` to a folder that already holds the GNIS and Geolex downloads. Without
+   it, the first run downloads them (a few minutes) to `~/.usgs_names_review/data`.
+3. From the repository root: `python -m ruff format`, `python -m ruff check`, `python -m pytest -q`. All should pass.
+4. `python examples/walkthrough_haskell_lake.py` shows the whole pipeline on a real report.
+
+**Next three things**, in order (each uses the one before):
+
+1. **Step 5, the informal-name finding** (decision 15, STA p.88). Input: the phrases labeled
+   `geographic_not_in_gnis`. A capitalized place name that GNIS lacks is informal under STA8, so it should be
+   lowercased ("Hathaway canyon") or accepted as informal, or the official name should be found. Plan: a small
+   function in `name_harvest.py`, say `find_informal_names(classified)`, and one more section in the Markdown report
+   with a neutral note. Leave out plural list forms ("Jerms Lakes"), because step 3 already checks those, and place
+   names with a leading panel letter ("G. Tower Creek"). Tests use hand-built `ClassifiedPhrase` objects, as
+   `tests/test_form_comparison.py` does. Expect noise: on Haskell Lake, "Unnamed Lake" and "Lake Levels Lake".
+2. **Step 6, the candidates CSV** (decision 14, item 4). One row per `unclassified` phrase with the columns
+   phrase, count, pages, example, and an empty `label`. A writer and a reader that checks each label against the
+   known label set, and a round-trip test. This lets a person or an assistant label the leftovers, with the labels
+   kept for audit. Settle the label set first.
+3. **Step 7, worksheet integration.** Turn harvest results into worksheet rows, with an organization category in
+   the extended tier (decision 13), so a reviewer works in one Word file. Build a flag on `draft_review` rather than
+   changing the default output.
+
+**How we work** (agreements made while building this):
+
+* Simple code that catches most odd items beats bespoke code that catches all of them. Accept some noise and some
+  misses, and write the known ones down (decision 16 does this).
+* Small steps, each with tests. Follow `expectations_for_kiro.md`.
+* Candidates and flags only, never "verified".
+* Commit only when asked, and never push or change git config unless asked.
+* Do not use the legacy NWIS services (decision 13). Ask before using any new outside service.
+* Keep the repository self-contained: no local-drive paths, no personal names or e-mail addresses. TCAAP and
+  Michigan SWB reports are unreleased and must stay out.
 
 ## What this project is
 
@@ -60,7 +99,7 @@ code that catches most odd items, not all.
 ## What is missing, in priority order
 
 1. **Finish the pattern harvest for names not in GNIS** (airports, roads, local creeks, locks and dams, informal
-   features): steps 1 to 4 are built; steps 5 to 7 above remain.
+   features): steps 1 to 4 are built; steps 5 to 7 are described under "Resume here".
 2. **Recall check:** an independent human list of problem names for a published report, compared with the
    tool output. Until this exists, completeness cannot be claimed.
 3. **README (.txt and .md) and FGDC XML readers** (skip citations and contacts), and consistency checks
@@ -70,8 +109,8 @@ code that catches most odd items, not all.
    named only as aquifers, and misspellings in free text such as "pre-Cambrian".
 6. **Flagged-term list:** it holds one word ("squaw"); it needs an owner and a source. Tribal names have no
    verified source and always go to a human.
-7. **An example run** (a published report, its draft review, and a run summary) and the **benchmark** idea in
-   decision 11.
+7. **Benchmark** (decision 11). The two example runs exist (`examples/`), but they have no vetted human review to
+   score against.
 8. Check the Geolex API's terms of use and rate limits.
 9. **Location scope:** decision 12 is implemented (state list, shared names as a note for large study areas).
    Not built, by decision: a bounding-box filter.
@@ -88,8 +127,7 @@ code that catches most odd items, not all.
 
 ## Open questions for the repo owner
 
-* Commit the walkthrough script, and delete `examples/haskell_lake/sir20205024__harvest_output.md` (an old harvest
-  report that was committed by mistake; the walkthrough regenerates a current one).
+* Push `03ceaeb` (design-decisions update and removal of an old harvest report), if it has not been pushed.
 * `reference/sta8.pdf` is 12.7 MB and the example PDFs add about 18 MB.
 * Confirm the STA8 p.89 rules (Saint, apostrophe, period, informal names) against the current edition.
 * Whether CIR 1557 (9 states) may be added as an example. It is not in the repo. TCAAP and Michigan SWB are
