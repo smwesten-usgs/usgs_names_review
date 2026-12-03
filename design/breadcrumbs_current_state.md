@@ -2,8 +2,7 @@
 
 First written at the initial commit; last updated after harvest step 4, the walkthrough script, and the
 design-decisions refresh (276 tests pass, ruff clean). It stands alone. Update it (or add a dated file) when
-something significant changes. Everything is committed; the last commit (`03ceaeb`, the design-decisions update)
-was not pushed when this was written, so check `git status -sb`.
+something significant changes. Check `git status -sb` for anything not yet committed or pushed.
 Decisions and their reasons are in `design_decisions.md`; coding and environment rules are in
 `expectations_for_kiro.md`.
 
@@ -127,7 +126,6 @@ code that catches most odd items, not all.
 
 ## Open questions for the repo owner
 
-* Push `03ceaeb` (design-decisions update and removal of an old harvest report), if it has not been pushed.
 * `reference/sta8.pdf` is 12.7 MB and the example PDFs add about 18 MB.
 * Confirm the STA8 p.89 rules (Saint, apostrophe, period, informal names) against the current edition.
 * Whether CIR 1557 (9 states) may be added as an example. It is not in the repo. TCAAP and Michigan SWB are
