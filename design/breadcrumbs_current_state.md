@@ -41,6 +41,9 @@ Decisions and their reasons are in `design_decisions.md`; coding and environment
 * Candidates and flags only, never "verified".
 * Commit only when asked, and never push or change git config unless asked.
 * Do not use the legacy NWIS services (decision 13). Ask before using any new outside service.
+* Journal articles can never go in the repository (publisher copyright). Most biologists publish in journals, so
+  biologic checks must run on a local PDF that is never stored. Examples and tests use USGS reports and
+  hand-built text only (decision 17).
 * Keep the repository self-contained: no local-drive paths, no personal names or e-mail addresses. TCAAP and
   Michigan SWB reports are unreleased and must stay out.
 
@@ -143,6 +146,23 @@ using any new service, and list a source under "Consulted" in `design_decisions.
   * Common names ("northern pike") are lowercase apart from proper-name parts, so the capitalized-phrase harvest
     does not see them. Matching them means searching the text for ITIS common-name entries, which is noisy.
     Leave out of a first version.
+* **Probe, 2026-12-03** (throwaway scripts, not in the repo), on SIR 2026-5054 (36 pages, fish-focused), a USGS report
+  that may be named here. It is not in the repository yet; adding it as an example is a separate decision.
+  * Italic detection works. PyMuPDF font names and flags (`TimesNewRomanPS-ItalicMT`) gave 61 distinct italic
+    runs. Eleven look like binomials: ten are real scientific names (for example *Acipenser fulvescens*, 14 uses)
+    and one is a false hit, an italic phrase ("Idealized management comparison"). The rest are mathematical symbols.
+    A simple pattern (Capitalized genus plus one or two lowercase words) is enough to start. Genus-only names,
+    authority strings, and names split across lines need more.
+  * The ITIS JSON service answered. `searchByScientificName` returned one valid record for each of four real names,
+    with author, a usage rating of "valid", and common names ("lake sturgeon" for *Acipenser fulvescens*). A
+    misspelling (an extra letter) returned zero hits, which is the signal we want. No key was needed.
+  * Gotcha: the `getFullRecordFromTSN` response was not valid UTF-8 (a stray Latin-1 byte). Decode as UTF-8, and
+    fall back to cp1252.
+  * Not tried: synonyms (a name whose usage rating is not "valid", and the accepted name), the bulk SQLite download,
+    rate limits, and the common-name side. A first build could check each italic binomial for existence and
+    validity, report the accepted name for a synonym, and optionally compare the common name written nearby.
+* Other sample files for later (data-release XML metadata and README files) sit in the same local samples folder.
+  They are for the planned README and FGDC XML readers (priority item 3), not for ITIS.
 * To prepare for a session with a taxonomy-heavy publication: bring the PDF (published, so it can be an example),
   and decide what the colleague wants checked (spelling of scientific names, synonym or outdated names, authority
   strings, capitalization of common names). Check what STA8 says about biologic names (not yet read for this

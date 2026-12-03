@@ -413,3 +413,18 @@ odd items, not all of them.
   stays one phrase.
 - **Legend joins.** A run now ends after "Package", because legends put entries on adjacent lines ("LAK Package" then
   "Tower Creek represented with"). Other joined legend entries are not caught.
+
+## 17. Journal articles are never stored in the repository
+
+Most biologists publish in journals, and a journal article is copyrighted by its publisher, so it cannot be
+uploaded to a public repository. Consequences:
+
+* Examples and the walkthrough use USGS reports only. USGS reports are in the public domain, apart from marked
+  third-party material.
+* Tests use hand-built text and hand-built documents. A test must not depend on a journal PDF.
+* The tools must work on a PDF that sits only on the user's computer, and must not copy it anywhere. The
+  writers already refuse to write beside the source file unless told to.
+* Journal layout differs from a USGS report (two columns, running heads, a different reference-list style, no
+  cover pages to skip). `document_reader` was built around USGS reports, so expect to adjust it. This is untested.
+* A reviewer's own notes about a journal article (names found, results) may be kept, but not the article's text
+  beyond short quoted examples.
