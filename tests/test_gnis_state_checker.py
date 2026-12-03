@@ -247,3 +247,117 @@ def test_ensure_geopackage_raises_when_zip_has_no_gpkg(tmp_path: pathlib.Path) -
 
     with pytest.raises(FileNotFoundError):
         checker.ensure_state_geopackage("WI", tmp_path / "data", fetch_function=fake_fetch, size_function=lambda key: 0)
+
+
+# --- several states -----------------------------------------------------------------------------
+
+# feature_id, name, class, county
+WISCONSIN_FEATURES = [
+    (10, "Mill Creek", "Stream", "Dane"),
+    (20, "Big River", "Stream", "Vilas"),
+]
+MINNESOTA_FEATURES = [
+    (30, "Mill Creek", "Stream", "Hennepin"),
+    (20, "Big River", "Stream", "Hennepin"),  # the same river, listed in both state files
+]
+
+
+def build_small_geopackage(path: pathlib.Path, features: list[tuple[int, str, str, str]]) -> pathlib.Path:
+    """Write a GNIS-shaped SQLite file holding official names only."""
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "CREATE TABLE DomesticNames (feature_id INTEGER, feature_name TEXT, feature_class TEXT, "
+        "county_name TEXT, bgn_date TEXT, bgn_authority_desc TEXT)"
+    )
+    connection.execute("CREATE TABLE Gaz_Names (feature_id INTEGER, feature_name TEXT, feature_name_official INTEGER)")
+    connection.execute("CREATE TABLE Gaz_InCounties (feature_id INTEGER, county_name TEXT, county_sequence INTEGER)")
+    for feature_id, name, feature_class, county in features:
+        connection.execute(
+            "INSERT INTO DomesticNames VALUES (?, ?, ?, ?, NULL, NULL)", (feature_id, name, feature_class, county)
+        )
+        connection.execute("INSERT INTO Gaz_Names VALUES (?, ?, 1)", (feature_id, name))
+        connection.execute("INSERT INTO Gaz_InCounties VALUES (?, ?, 1)", (feature_id, county))
+    connection.commit()
+    connection.close()
+    return path
+
+
+@pytest.fixture()
+def two_state_index(tmp_path: pathlib.Path) -> checker.GnisIndex:
+    wisconsin_path = build_small_geopackage(tmp_path / "Gazetteer_WI_GPKG.gpkg", WISCONSIN_FEATURES)
+    minnesota_path = build_small_geopackage(tmp_path / "Gazetteer_MN_GPKG.gpkg", MINNESOTA_FEATURES)
+    return checker.GnisIndex.from_geopackages({"WI": wisconsin_path, "MN": minnesota_path})
+
+
+def test_several_state_index_is_labeled_with_every_state(two_state_index: checker.GnisIndex) -> None:
+    assert two_state_index.state_code == "MN, WI"
+
+
+def test_a_name_in_two_states_names_two_features(two_state_index: checker.GnisIndex) -> None:
+    result = two_state_index.check("Mill Creek")
+    assert result.needs_location_check
+    assert {record.feature_id for record in result.official_matches} == {10, 30}
+    states_by_feature = {record.feature_id: record.state_codes for record in result.official_matches}
+    assert states_by_feature == {10: ("WI",), 30: ("MN",)}
+
+
+def test_a_feature_listed_in_two_state_files_is_counted_once(two_state_index: checker.GnisIndex) -> None:
+    result = two_state_index.check("Big River")
+    assert not result.needs_location_check
+    assert len(result.official_matches) == 1
+    assert result.official_matches[0].state_codes == ("MN", "WI")
+
+
+def test_provenance_names_every_file(two_state_index: checker.GnisIndex) -> None:
+    provenance = two_state_index.check("Mill Creek").provenance
+    assert "Gazetteer_WI_GPKG.gpkg" in provenance
+    assert "Gazetteer_MN_GPKG.gpkg" in provenance
+
+
+def test_several_state_index_needs_at_least_one_state() -> None:
+    with pytest.raises(ValueError):
+        checker.GnisIndex.from_geopackages({})
+
+
+def test_single_state_records_carry_their_state(tmp_path: pathlib.Path) -> None:
+    path = build_small_geopackage(tmp_path / "Gazetteer_WI_GPKG.gpkg", WISCONSIN_FEATURES)
+    index = checker.GnisIndex.from_geopackage(path, "wi")
+    assert index.check("Mill Creek").official_matches[0].state_codes == ("WI",)
+
+
+# --- apostrophes (Suggestions to Authors, p. 89) ------------------------------------------------
+
+APOSTROPHE_FEATURES = [
+    (40, "Sallys Bend", "Bend", "Dane"),
+    (41, "O'Malley Hollow", "Valley", "Dane"),
+]
+
+
+@pytest.fixture()
+def apostrophe_index(tmp_path: pathlib.Path) -> checker.GnisIndex:
+    path = build_small_geopackage(tmp_path / "Gazetteer_WI_GPKG.gpkg", APOSTROPHE_FEATURES)
+    return checker.GnisIndex.from_geopackage(path, "WI")
+
+
+def test_a_possessive_apostrophe_is_retried_without_it(apostrophe_index: checker.GnisIndex) -> None:
+    result = apostrophe_index.check("Sally's Bend")
+    assert result.status == checker.STATUS_OFFICIAL
+    assert result.official_matches[0].name == "Sallys Bend"
+    assert checker.APOSTROPHE_RULE_NOTE in result.notes
+
+
+def test_a_curly_apostrophe_is_retried_too(apostrophe_index: checker.GnisIndex) -> None:
+    result = apostrophe_index.check("Sally\u2019s Bend")
+    assert result.official_matches[0].name == "Sallys Bend"
+
+
+def test_an_apostrophe_that_gnis_keeps_matches_directly(apostrophe_index: checker.GnisIndex) -> None:
+    result = apostrophe_index.check("O'Malley Hollow")
+    assert result.status == checker.STATUS_OFFICIAL
+    assert checker.APOSTROPHE_RULE_NOTE not in result.notes
+
+
+def test_a_name_with_an_apostrophe_that_is_nowhere_in_gnis_stays_unfound(apostrophe_index: checker.GnisIndex) -> None:
+    result = apostrophe_index.check("Fred's Pond")
+    assert result.status == checker.STATUS_NOT_IN_GNIS
+    assert checker.APOSTROPHE_RULE_NOTE not in result.notes

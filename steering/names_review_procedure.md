@@ -126,7 +126,8 @@ Report these as findings even when no source says which form is right:
 - Names used for two different things.
 
 ### Step 5. Write the output
-Write `<document>_names_review.docx` next to the manuscript (landscape; "Reviewer: [name]" placeholder).
+Write `<document>_names_review_worksheet.docx` next to the manuscript (landscape; "Reviewer: [name]" placeholder).
+The reviewer completes the worksheet and saves the finished review as `<document>_names_review.docx`.
 - **Table 1:** names that need to be changed or could not be verified. **Table 2:** names that need no action.
   Both sorted by category, then alphabetically.
 - **Columns:** Current name in manuscript | Preferred name | Source for preferred name (database or publication,

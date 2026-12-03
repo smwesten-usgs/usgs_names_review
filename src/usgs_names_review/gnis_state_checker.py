@@ -39,7 +39,7 @@ import shutil
 import sqlite3
 import urllib.request
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from usgs_names_review import data_locations
 
@@ -65,6 +65,16 @@ ABBREVIATION_EXPANSIONS: dict[str, str] = {"st": "saint", "mt": "mount", "ft": "
 
 # Starting list only. A names-review owner should maintain this list and cite its source.
 FLAGGED_TERMS: tuple[str, ...] = ("squaw",)
+# Style rules from Suggestions to Authors, 8th ed. (see design/design_decisions.md, decision 15).
+APOSTROPHE_RULE_NOTE: str = (
+    "Written with an apostrophe, but GNIS spells this name without one. Suggestions to Authors (8th ed., p. 89, "
+    "marked under review in our copy) says possessive apostrophes are not used in geographic names."
+)
+STYLE_EXCEPTION_NAMES: frozenset[str] = frozenset({"Mount St. Helens"})
+STYLE_EXCEPTION_NOTE: str = (
+    "Suggestions to Authors (8th ed., p. 89) names Mount St. Helens as the one exception to spelling out Saint."
+)
+STYLE_RULE_NOTES: frozenset[str] = frozenset({APOSTROPHE_RULE_NOTE})
 
 STATUS_OFFICIAL: str = "official"
 STATUS_VARIANT: str = "variant"
@@ -169,6 +179,8 @@ class GnisNameRecord:
         bgn_date: BGN decision date (YYYY-MM-DD) of the official name, if recorded.
         bgn_authority: Description of the BGN authority, if recorded.
         normalized: ``normalize_for_match(name)``, cached for lookup.
+        state_codes: Postal codes of the state files that hold this feature (a river that crosses
+            states is one feature listed in several files). Empty when the state is unknown.
     """
 
     feature_id: int
@@ -181,6 +193,7 @@ class GnisNameRecord:
     bgn_date: str
     bgn_authority: str
     normalized: str
+    state_codes: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass
@@ -216,7 +229,7 @@ class CheckResult:
 # --- Loading ---------------------------------------------------------------------
 
 
-def load_state_records(geopackage_path: pathlib.Path) -> list[GnisNameRecord]:
+def load_state_records(geopackage_path: pathlib.Path, state_code: str = "") -> list[GnisNameRecord]:
     """Load official and variant names from a state GNIS GeoPackage.
 
     Variants whose feature has no official record are skipped (they cannot be tied to
@@ -224,10 +237,12 @@ def load_state_records(geopackage_path: pathlib.Path) -> list[GnisNameRecord]:
 
     Args:
         geopackage_path: Path to the state's ``.gpkg`` file.
+        state_code: Two-letter postal code stored on each record (empty if unknown).
 
     Returns:
         All official records followed by all variant records.
     """
+    record_state_codes = (state_code.strip().upper(),) if state_code.strip() else ()
     read_only_uri = f"{geopackage_path.resolve().as_uri()}?mode=ro"
     connection = sqlite3.connect(read_only_uri, uri=True)
     try:
@@ -274,6 +289,7 @@ def load_state_records(geopackage_path: pathlib.Path) -> list[GnisNameRecord]:
                 bgn_date=_date_only(bgn_date),
                 bgn_authority=bgn_authority or "",
                 normalized=normalize_for_match(name or ""),
+                state_codes=record_state_codes,
             )
         )
     for feature_id, name, official_name, feature_class, county_name, bgn_date, bgn_authority in variant_rows:
@@ -289,6 +305,7 @@ def load_state_records(geopackage_path: pathlib.Path) -> list[GnisNameRecord]:
                 bgn_date=_date_only(bgn_date),
                 bgn_authority=bgn_authority or "",
                 normalized=normalize_for_match(name or ""),
+                state_codes=record_state_codes,
             )
         )
     return records
@@ -299,6 +316,32 @@ def _date_only(raw_timestamp: str | None) -> str:
     if not raw_timestamp:
         return ""
     return str(raw_timestamp)[:10]
+
+
+def merge_records_across_states(record_lists: Sequence[Sequence[GnisNameRecord]]) -> list[GnisNameRecord]:
+    """Combine records from several state files, counting a shared feature once.
+
+    A feature that lies in several states (a river, a boundary lake) is stored in each state's
+    file with the same feature id. This keeps one record per feature id, name, and official flag,
+    and gathers the state codes of every file that held it.
+
+    Args:
+        record_lists: One list of records per state file.
+
+    Returns:
+        The merged records, in first-seen order.
+    """
+    merged_by_key: dict[tuple[int, str, bool], GnisNameRecord] = {}
+    for records in record_lists:
+        for record in records:
+            key = (record.feature_id, record.name, record.is_official)
+            existing = merged_by_key.get(key)
+            if existing is None:
+                merged_by_key[key] = record
+                continue
+            combined_states = tuple(sorted(set(existing.state_codes) | set(record.state_codes)))
+            merged_by_key[key] = dataclasses.replace(existing, state_codes=combined_states)
+    return list(merged_by_key.values())
 
 
 def compute_file_hash_prefix(file_path: pathlib.Path) -> str:
@@ -388,23 +431,39 @@ class GnisIndex:
         records: Sequence[GnisNameRecord],
         state_code: str,
         source_path: pathlib.Path,
+        extra_source_paths: Sequence[pathlib.Path] = (),
     ) -> None:
         """Build the index.
 
         Args:
-            records: Official and variant records for one state.
-            state_code: Two-letter postal code of the state.
+            records: Official and variant records (for one state, or merged from several).
+            state_code: Two-letter postal code of the state, or a label for several states
+                such as ``"IA, IL, WI"``.
             source_path: The GeoPackage the records came from (for provenance).
+            extra_source_paths: Further GeoPackages when the records come from several states.
         """
         self.state_code: str = state_code.strip().upper()
         self.source_path: pathlib.Path = source_path
+        self.source_paths: list[pathlib.Path] = [source_path, *extra_source_paths]
         self.file_hash_prefix: str = compute_file_hash_prefix(source_path) if source_path.exists() else "unavailable"
+        self._file_descriptions: list[str] = [
+            f"{path.name} (sha256={compute_file_hash_prefix(path) if path.exists() else 'unavailable'})"
+            for path in self.source_paths
+        ]
         self._records_by_name: dict[str, list[GnisNameRecord]] = {}
         for record in records:
             self._records_by_name.setdefault(record.normalized, []).append(record)
         # Used by the document scanner: the longest name (in words) and every first word.
         self.max_name_words: int = max((len(key.split(" ")) for key in self._records_by_name), default=1)
         self.first_words: frozenset[str] = frozenset(key.split(" ")[0] for key in self._records_by_name)
+
+    def official_records(self) -> list[GnisNameRecord]:
+        """Return every official-name record in the index.
+
+        Returns:
+            The official records (variant names are left out), in no particular order.
+        """
+        return [record for records in self._records_by_name.values() for record in records if record.is_official]
 
     def records_for_key(self, normalized_key: str) -> list[GnisNameRecord]:
         """Return the records stored under a normalized name (empty list if none).
@@ -428,7 +487,33 @@ class GnisIndex:
         Returns:
             A ready-to-query index.
         """
-        return cls(load_state_records(geopackage_path), state_code, geopackage_path)
+        return cls(load_state_records(geopackage_path, state_code), state_code, geopackage_path)
+
+    @classmethod
+    def from_geopackages(cls, geopackage_paths_by_state: Mapping[str, pathlib.Path]) -> "GnisIndex":
+        """Build one index from several state files.
+
+        A feature that lies in several states is counted once. The index label lists the states in
+        alphabetical order.
+
+        Args:
+            geopackage_paths_by_state: Two-letter state code to that state's ``.gpkg`` path.
+
+        Returns:
+            A ready-to-query index over all the states.
+
+        Raises:
+            ValueError: If no state is given.
+        """
+        if not geopackage_paths_by_state:
+            raise ValueError("At least one state GeoPackage is required.")
+        ordered_states = sorted(code.strip().upper() for code in geopackage_paths_by_state)
+        paths_in_order = [geopackage_paths_by_state[code] for code in sorted(geopackage_paths_by_state)]
+        record_lists = [
+            load_state_records(path, code) for code, path in zip(ordered_states, paths_in_order, strict=True)
+        ]
+        label = ", ".join(ordered_states)
+        return cls(merge_records_across_states(record_lists), label, paths_in_order[0], paths_in_order[1:])
 
     def check(self, query_name: str, counties: Sequence[str] | None = None) -> CheckResult:
         """Check one name.
@@ -448,6 +533,10 @@ class GnisIndex:
             notes.append("Abbreviation expanded to GNIS spelling (for example St -> Saint).")
 
         matches = list(self._records_by_name.get(normalized_query, []))
+        if not matches and "'" in normalized_query:
+            matches = list(self._records_by_name.get(normalized_query.replace("'", ""), []))
+            if matches:
+                notes.append(APOSTROPHE_RULE_NOTE)
         if counties and matches:
             wanted = {county.strip().casefold() for county in counties}
             in_counties = [record for record in matches if wanted & {county.casefold() for county in record.counties}]
@@ -510,7 +599,7 @@ class GnisIndex:
         timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
         return (
             f"source=GNIS {self.state_code} state gazetteer (DomesticNames, Gaz_Names); "
-            f"file={self.source_path.name}; sha256={self.file_hash_prefix}; "
+            f"file={'; '.join(self._file_descriptions)}; "
             f"query='{query_name}'; method=local exact match on normalized name; "
             f"retrieved={timestamp}; status={CANDIDATE_MARKER}"
         )

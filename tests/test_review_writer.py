@@ -158,6 +158,42 @@ def test_draft_row_for_shared_name_asks_which_feature(index: checker.GnisIndex) 
     assert "Florence" in row.source and "Oneida" in row.source
 
 
+def draft_shared_name_as_note(index: checker.GnisIndex, name: str) -> writer.ReviewRow:
+    """Draft a row with ambiguity reported as a note (large study area)."""
+    return writer.draft_row_from_gnis(
+        index.check(name), "Hydrologic", "MS p. 3", STATE_CODE, ambiguity_is_finding=False
+    )
+
+
+def test_shared_name_spelled_correctly_is_a_table_two_note_in_a_large_area(index: checker.GnisIndex) -> None:
+    row = draft_shared_name_as_note(index, "Buckskin Lake")
+    assert row.needs_change is False
+    assert row.preferred_name == writer.NO_CHANGE_TEXT
+    assert "2 features share this name" in row.source
+    assert "not checked" in row.source
+
+
+def test_shared_name_with_wrong_capitalization_still_goes_to_table_one(index: checker.GnisIndex) -> None:
+    row = draft_shared_name_as_note(index, "buckskin lake")
+    assert row.needs_change is True
+    assert row.preferred_name.startswith("Buckskin Lake")
+
+
+def test_renamed_feature_still_goes_to_table_one_in_a_large_area(index: checker.GnisIndex) -> None:
+    row = draft_shared_name_as_note(index, "Squaw Lake")
+    assert row.needs_change is True
+    assert row.preferred_name.startswith("Amber Lake")
+
+
+def test_unshared_name_is_unchanged_by_the_ambiguity_setting(index: checker.GnisIndex) -> None:
+    assert draft_shared_name_as_note(index, "Haskell Lake").needs_change is False
+
+
+def test_source_names_every_state_when_several_are_searched(index: checker.GnisIndex) -> None:
+    row = writer.draft_row_from_gnis(index.check("Haskell Lake"), "Hydrologic", "MS p. 3", "IA, WI")
+    assert row.source.startswith("GNIS IA, WI state gazetteers")
+
+
 # --- csv and sorting -----------------------------------------------------------------------
 
 
@@ -272,7 +308,7 @@ def test_existing_file_is_not_overwritten_by_default(tmp_path: pathlib.Path) -> 
 
 def test_default_output_path_sits_next_to_the_manuscript() -> None:
     manuscript = pathlib.Path("E:/reports/sir20205024.pdf")
-    assert writer.default_output_path(manuscript) == pathlib.Path("E:/reports/sir20205024_names_review.docx")
+    assert writer.default_output_path(manuscript) == pathlib.Path("E:/reports/sir20205024_names_review_worksheet.docx")
 
 
 # --- draft rows from Geolex ----------------------------------------------------------------------------------
@@ -352,3 +388,52 @@ def test_geolex_row_short_form_needs_no_change() -> None:
     row = geolex_row("Jordan", "MN")
     assert row.needs_change is False
     assert row.preferred_name.startswith(writer.NO_CHANGE_TEXT)
+
+
+# --- style rules from Suggestions to Authors ----------------------------------------------------
+
+
+def make_style_index(tmp_path: pathlib.Path) -> checker.GnisIndex:
+    path = tmp_path / "Gazetteer_WA_GPKG.gpkg"
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "CREATE TABLE DomesticNames (feature_id INTEGER, feature_name TEXT, feature_class TEXT, "
+        "county_name TEXT, bgn_date TEXT, bgn_authority_desc TEXT)"
+    )
+    connection.execute("CREATE TABLE Gaz_Names (feature_id INTEGER, feature_name TEXT, feature_name_official INTEGER)")
+    connection.execute("CREATE TABLE Gaz_InCounties (feature_id INTEGER, county_name TEXT, county_sequence INTEGER)")
+    for feature_id, name, feature_class, county in (
+        (50, "Mount Saint Helens", "Summit", "Skamania"),
+        (51, "Sallys Bend", "Bend", "Dane"),
+    ):
+        connection.execute(
+            "INSERT INTO DomesticNames VALUES (?, ?, ?, ?, NULL, NULL)", (feature_id, name, feature_class, county)
+        )
+        connection.execute("INSERT INTO Gaz_Names VALUES (?, ?, 1)", (feature_id, name))
+        connection.execute("INSERT INTO Gaz_InCounties VALUES (?, ?, 1)", (feature_id, county))
+    connection.commit()
+    connection.close()
+    return checker.GnisIndex.from_geopackage(path, "WA")
+
+
+def test_mount_st_helens_is_the_one_saint_that_stays_abbreviated(tmp_path: pathlib.Path) -> None:
+    index = make_style_index(tmp_path)
+    row = writer.draft_row_from_gnis(index.check("Mount St. Helens"), "Geographic", "MS p. 3", "WA")
+    assert row.needs_change is False
+    assert row.preferred_name == writer.NO_CHANGE_TEXT
+    assert "one exception" in row.source
+
+
+def test_other_abbreviated_saints_are_still_flagged(tmp_path: pathlib.Path) -> None:
+    index = make_style_index(tmp_path)
+    row = writer.draft_row_from_gnis(index.check("Mt. St. Helens"), "Geographic", "MS p. 3", "WA")
+    assert row.needs_change is True
+    assert row.preferred_name == "Mount Saint Helens"
+
+
+def test_a_possessive_apostrophe_gets_the_corrected_name_and_the_rule(tmp_path: pathlib.Path) -> None:
+    index = make_style_index(tmp_path)
+    row = writer.draft_row_from_gnis(index.check("Sally's Bend"), "Geographic", "MS p. 3", "WA")
+    assert row.needs_change is True
+    assert row.preferred_name == "Sallys Bend"
+    assert "possessive apostrophes are not used" in row.source

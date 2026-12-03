@@ -51,8 +51,12 @@ not set.
 
 ```
 python -m usgs_names_review.draft_review report.pdf WI --counties Vilas,Oneida --skip-pages 1,2,3 ^
-    --title "Report title" --output report_names_review.docx
+    --title "Report title" --output report_names_review_worksheet.docx
 ```
+
+Give one state or several (`IA,IL,WI`). With a county list (a small study area), a name that several GNIS
+features share goes to Table 1 for a person to resolve. With no county list (a large study area), a
+correctly spelled shared name goes to Table 2 with a note saying how many features share it.
 
 Every publication has a few small uncaught slips (misspelled names, inconsistent capitalization,
 outdated official names). These tools aim to find some of them early, so a reviewer's time goes to the
@@ -70,4 +74,6 @@ downloading. It is added to the User-Agent text and is never stored in the code.
 
 - `src/usgs_names_review/`: the modules (PDF reader, GNIS and Geolex checks, figure pages, Word writer)
 - `tests/`: pytest tests
+- `examples/`: two published reports with the review worksheets the tools produce from them
+- `design/`: design decisions, the coding and environment expectations, and a current-state note
 - `steering/names_review_procedure.md`: draft procedure for an assistant or a person

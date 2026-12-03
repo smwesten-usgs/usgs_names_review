@@ -16,7 +16,8 @@ Nothing here verifies a name. The document carries a draft notice by default.
 
 Command line::
 
-    python -m usgs_names_review.review_writer rows.csv --title "Hydrology of ..." --output report_names_review.docx
+    python -m usgs_names_review.review_writer rows.csv --title "Hydrology of ..." ^
+        --output report_names_review_worksheet.docx
 """
 
 from __future__ import annotations
@@ -56,9 +57,11 @@ NOT_VERIFIED_PREFIX: str = "NOT VERIFIED"
 NO_CHANGE_TEXT: str = "No change"
 RECONCILIATION_PLACEHOLDER: str = "[Author responses to each item in Table 1 to be added here before filing in IPDS.]"
 DEFAULT_DRAFT_NOTICE: str = (
-    "DRAFT prepared with automated checks. Every entry requires reviewer confirmation "
-    "before this document is filed in IPDS."
+    "WORKSHEET prepared with automated checks. Nothing here is verified. Check every entry against the "
+    "document under review, record the result in the tables, and complete the reviewer name above. "
+    'Then save the finished review without the "_worksheet" ending in the file name, and file it in IPDS.'
 )
+WORKSHEET_FILE_SUFFIX: str = "_names_review_worksheet"
 PAGE_NOTE: str = (
     'Page numbers are PDF page numbers. "[figure]" marks an instance found in a figure; '
     '"(image)" marks a table that is embedded as an image.'
@@ -179,32 +182,55 @@ def draft_row_from_gnis(
     category: str,
     instances: str,
     state_code: str,
+    ambiguity_is_finding: bool = True,
 ) -> ReviewRow:
     """Turn a GNIS check result into a draft review row.
 
     The rules are deliberately conservative. A row is "No change" only when the written name
-    is exactly the official name of one feature and nothing is flagged. Everything else is a
-    Table 1 row, and anything unresolved starts with "NOT VERIFIED".
+    is exactly an official name and nothing is flagged. Everything else is a Table 1 row, and
+    anything unresolved starts with "NOT VERIFIED".
+
+    Several features can share a name. In a small study area that is worth a person's attention
+    (``ambiguity_is_finding=True``): the row goes to Table 1 as NOT VERIFIED. In a large study
+    area (many counties, several states) most names are shared, so the ambiguity is reported as a
+    note instead (``ambiguity_is_finding=False``): a name spelled exactly as an official name goes
+    to Table 2 with a note saying how many features share it. A renamed (variant) name, a spelling
+    difference, and a flagged term always go to Table 1.
 
     Args:
         result: The GNIS check result for the name.
         category: Category for the row ("Geographic" or "Hydrologic").
         instances: Instances text (see ``format_instances``).
-        state_code: Two-letter state code, used in the source text.
+        state_code: Two-letter state code, or several codes separated by commas, used in the
+            source text.
+        ambiguity_is_finding: True to treat a shared name as a Table 1 finding, False to report
+            it as a note.
 
     Returns:
         A draft ``ReviewRow`` for a person to confirm or correct.
     """
     state = state_code.upper()
-    source_prefix = f"GNIS {state} state gazetteer"
+    several_states = "," in state
+    source_prefix = f"GNIS {state} state gazetteers" if several_states else f"GNIS {state} state gazetteer"
 
     def describe(records: Sequence[gnis_state_checker.GnisNameRecord]) -> str:
         seen: list[str] = []
         for record in records:
-            text = f"{record.official_name}: {record.feature_class}, {format_counties(record.counties)}, {state}"
+            record_state = ", ".join(record.state_codes) if record.state_codes else state
+            text = f"{record.official_name}: {record.feature_class}, {format_counties(record.counties)}, {record_state}"
             if text not in seen:
                 seen.append(text)
         return "; ".join(seen)
+
+    def describe_shared_name(records: Sequence[gnis_state_checker.GnisNameRecord]) -> str:
+        feature_count = len({record.feature_id for record in records})
+        classes = sorted({record.feature_class for record in records if record.feature_class})
+        states = sorted({code for record in records for code in record.state_codes})
+        where = f"; {', '.join(states)}" if states else ""
+        return (
+            f"{feature_count} features share this name ({', '.join(classes)}{where}). "
+            "Which one the report means was not checked."
+        )
 
     matches = result.official_matches or result.variant_matches
     distinct_features = {record.feature_id for record in matches}
@@ -220,7 +246,7 @@ def draft_row_from_gnis(
             True,
         )
 
-    if len(distinct_features) > 1:
+    if len(distinct_features) > 1 and (ambiguity_is_finding or result.status != gnis_state_checker.STATUS_OFFICIAL):
         return ReviewRow(
             category,
             result.query_name,
@@ -248,25 +274,24 @@ def draft_row_from_gnis(
             True,
         )
 
-    official_name = result.official_matches[0].name
+    official_names = [record.name for record in result.official_matches]
+    official_name = result.query_name if result.query_name in official_names else official_names[0]
+    is_style_exception = result.query_name in gnis_state_checker.STYLE_EXCEPTION_NAMES
+    if is_style_exception:
+        official_name = result.query_name
+    if len(distinct_features) > 1:
+        source = f"{source_prefix}: {describe_shared_name(result.official_matches)}"
+    else:
+        source = f"{source_prefix}: {describe(result.official_matches)}."
+    rule_notes = [note for note in result.notes if note in gnis_state_checker.STYLE_RULE_NOTES]
+    if is_style_exception:
+        rule_notes.append(gnis_state_checker.STYLE_EXCEPTION_NOTE)
+    if rule_notes:
+        source = f"{source} {' '.join(rule_notes)}"
     if result.query_name != official_name or result.flagged_terms:
         preferred = f"{official_name}.{flagged_note}" if flagged_note else official_name
-        return ReviewRow(
-            category,
-            result.query_name,
-            preferred,
-            f"{source_prefix}: {describe(result.official_matches)}.",
-            instances,
-            True,
-        )
-    return ReviewRow(
-        category,
-        result.query_name,
-        NO_CHANGE_TEXT,
-        f"{source_prefix}: {describe(result.official_matches)}.",
-        instances,
-        False,
-    )
+        return ReviewRow(category, result.query_name, preferred, source, instances, True)
+    return ReviewRow(category, result.query_name, NO_CHANGE_TEXT, source, instances, False)
 
 
 def draft_row_from_geolex(
@@ -432,8 +457,12 @@ def _add_table(document: DocxDocument, heading: str, rows: Sequence[ReviewRow]) 
 
 
 def default_output_path(manuscript_path: pathlib.Path) -> pathlib.Path:
-    """Return ``<manuscript>_names_review.docx`` next to the manuscript."""
-    return manuscript_path.with_name(f"{manuscript_path.stem}_names_review.docx")
+    """Return ``<manuscript>_names_review_worksheet.docx`` next to the manuscript.
+
+    The tool writes a worksheet. A reviewer completes it and saves the result without the
+    ``_worksheet`` ending, which is the file that gets filed.
+    """
+    return manuscript_path.with_name(f"{manuscript_path.stem}{WORKSHEET_FILE_SUFFIX}.docx")
 
 
 def write_review_document(
