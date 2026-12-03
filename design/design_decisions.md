@@ -22,7 +22,7 @@ Nothing else is queried by code. In particular, the live GNIS web service and th
 | **GNIS historical features, BGN decisions list, and feature-description history** (tables that already sit inside the state GeoPackage) | Names of features that no longer exist or that were renamed, and the text of each decision | Present in the file, not read |
 | **GNIS foreign and undersea names** (NGA GEOnet Names Server, BGN Foreign Names, Undersea Features) | Reports about places outside the United States | Not referenced |
 | **Federal Register list of recognized Tribal entities (BIA)** and Tribal government sources | The formal names of Tribes, Bands, and Reservations | Not referenced. Tribal names always go to a person. |
-| **ITIS (Integrated Taxonomic Information System)** and similar (WoRMS, state lists, common-name authorities) | Biologic names | Not referenced |
+| **ITIS (Integrated Taxonomic Information System)** and similar (WoRMS, state lists, common-name authorities) | Biologic names | Not referenced. ITIS offers a bulk SQLite download and a JSON web service, so it is likely feasible; see the breadcrumbs |
 | **NHD, NHDPlus, and the Watershed Boundary Dataset** | Hydrologic names and HUC names as used in USGS hydrography products | Not referenced. NHD stream names derive from GNIS. |
 | **State geological survey lexicons and other geologic name sources** | State-specific geologic usage that Geolex does not record | Not referenced |
 | **U.S. Census (TIGER) and state or local road, airport, and facility data** | Roads, airports, locks and dams, businesses, and local features that are not in GNIS | Not referenced |

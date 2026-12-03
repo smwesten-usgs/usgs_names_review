@@ -124,6 +124,48 @@ code that catches most odd items, not all.
     NWIS station names and site numbers (current version only). Reported in their own category, apart from
     official names-review findings.
 
+## Outside data sources looked at (not built)
+
+Checked on 2026-12-03 by reading the public service pages only. Nothing was downloaded or queried beyond catalog
+listings, and no code uses any of these yet. Anything marked "unverified" must be confirmed first. Ask before
+using any new service, and list a source under "Consulted" in `design_decisions.md` once it is used.
+
+**ITIS (taxonomic names): likely feasible, and a colleague is interested.**
+
+* Two routes exist. A bulk download (SQLite, PostgreSQL, MySQL, and MS SQL Server, with MD5 checksums) from
+  `itis.gov/downloads`, and a web service with a JSON form (`itis.gov/ITISWebService/jsonservice/...`, for example
+  `getFullRecordFromTSN?tsn=...`). A newer search-based interface may also exist (unverified).
+* Preferred route: the SQLite download, kept outside the repo and read locally, as for GNIS (decision 3). Record the
+  data-load date and keep a frozen copy so runs are reproducible. File size and load date are unverified.
+* Finding biologic names in the text is the harder part, not the data.
+  * Scientific names are usually italic. PyMuPDF exposes font flags, so italic runs can be found. Then check
+    spelling and valid-versus-synonym status against ITIS. Start here.
+  * Common names ("northern pike") are lowercase apart from proper-name parts, so the capitalized-phrase harvest
+    does not see them. Matching them means searching the text for ITIS common-name entries, which is noisy.
+    Leave out of a first version.
+* To prepare for a session with a taxonomy-heavy publication: bring the PDF (published, so it can be an example),
+  and decide what the colleague wants checked (spelling of scientific names, synonym or outdated names, authority
+  strings, capitalization of common names). Check what STA8 says about biologic names (not yet read for this
+  project).
+
+**NWIS gage IDs and station names (extended tier, decision 13): feasible, small, low noise.**
+
+* Use only the current Water Data API (`api.waterdata.usgs.gov/ogcapi/v1`). Its catalog lists `monitoring-locations`,
+  `site-types`, and `hydrologic-unit-codes` collections. The legacy NWIS services are not to be used.
+* Plan: find site numbers in the text (8 to 15 digits, often written "USGS 05357335"), look up each distinct number
+  once, and compare the station name written beside it with the current record. A report has a handful of IDs, so
+  no bulk download is needed. The Haskell Lake report pairs "05357335" with "Bear River near Manitowish Waters, WI".
+* Unverified: the collection's field names, rate limits, whether an API key is needed, and the terms of use.
+
+**NHD and HUC names: low value.**
+
+* NHD stream and waterbody names derive from GNIS, which is already checked, so it adds little.
+* A real gap is hydrologic unit (HUC) names that reports cite ("Upper Mississippi-Kaskaskia-Meramec"). They come
+  from the Watershed Boundary Dataset. Unverified: whether the `hydrologic-unit-codes` collection holds names or only
+  codes. Worth a look later.
+* The Network Linked Data Index (`api.water.usgs.gov/nldi`) links NWIS sites to NHDPlus. It is live but not needed
+  for name checking. The full NHDPlus downloads are very large and are not worth it for this.
+
 ## Open questions for the repo owner
 
 * `reference/sta8.pdf` is 12.7 MB and the example PDFs add about 18 MB.
