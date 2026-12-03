@@ -414,17 +414,26 @@ odd items, not all of them.
 - **Legend joins.** A run now ends after "Package", because legends put entries on adjacent lines ("LAK Package" then
   "Tower Creek represented with"). Other joined legend entries are not caught.
 
-## 17. Journal articles are never stored in the repository
+## 17. Journal articles are an intended input, but copies are never stored in the repository
 
-Most biologists publish in journals, and a journal article is copyrighted by its publisher, so it cannot be
-uploaded to a public repository. Consequences:
+Most biologists publish in journals, so the tools are meant to run on journal articles as well as USGS reports.
+A journal article is copyrighted by its publisher, so a copy of one cannot go in the public repository. The plan
+is that a user downloads their own copy (a DOI or citation is enough to find it), runs the tool on it, and can
+compare the result with expected output kept in the repository.
 
-* Examples and the walkthrough use USGS reports only. USGS reports are in the public domain, apart from marked
-  third-party material.
-* Tests use hand-built text and hand-built documents. A test must not depend on a journal PDF.
-* The tools must work on a PDF that sits only on the user's computer, and must not copy it anywhere. The
-  writers already refuse to write beside the source file unless told to.
-* Journal layout differs from a USGS report (two columns, running heads, a different reference-list style, no
-  cover pages to skip). `document_reader` was built around USGS reports, so expect to adjust it. This is untested.
-* A reviewer's own notes about a journal article (names found, results) may be kept, but not the article's text
-  beyond short quoted examples.
+* **Input.** The tools must work on a PDF that sits only on the user's computer, and must not copy it anywhere.
+  The writers already refuse to write beside the source file unless told to.
+* **Stored in the repository:** the citation and DOI, the command that was run, and the tool's output (names found,
+  rows, counts). Names are facts, not the publisher's text. Output that quotes the article (the harvest's `example`
+  column holds about 120 characters of context per phrase) should be shortened or left out for journal articles, so
+  that no more than a few short quotations remain. Check this before storing journal output. Not decided: whether
+  a switch should turn the context column off.
+* **Not stored:** the article PDF, its text, or its figures.
+* **Tests** use hand-built text and hand-built documents. A test must not depend on a journal PDF, because a
+  contributor may not have one. A test that compares against stored journal output must skip itself cleanly when
+  the PDF is absent.
+* **USGS reports** remain the examples and the walkthrough, because they are in the public domain apart from
+  marked third-party material.
+* **Layout.** A journal article differs from a USGS report (two columns, running heads, a different
+  reference-list style, no cover pages to skip). `document_reader` was built around USGS reports, so expect to
+  adjust it. This is untested, so try a journal PDF early.

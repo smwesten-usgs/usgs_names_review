@@ -41,9 +41,10 @@ Decisions and their reasons are in `design_decisions.md`; coding and environment
 * Candidates and flags only, never "verified".
 * Commit only when asked, and never push or change git config unless asked.
 * Do not use the legacy NWIS services (decision 13). Ask before using any new outside service.
-* Journal articles can never go in the repository (publisher copyright). Most biologists publish in journals, so
-  biologic checks must run on a local PDF that is never stored. Examples and tests use USGS reports and
-  hand-built text only (decision 17).
+* Journal articles are an intended input (most biologists publish in journals), but a copy can never go in the
+  repository (publisher copyright). The user downloads their own copy and runs the tool. The repository may hold
+  the citation, the command, and the tool's output to compare with, with quoted context kept short. Examples and
+  tests otherwise use USGS reports and hand-built text (decision 17).
 * Keep the repository self-contained: no local-drive paths, no personal names or e-mail addresses. TCAAP and
   Michigan SWB reports are unreleased and must stay out.
 
