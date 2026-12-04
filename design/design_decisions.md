@@ -308,7 +308,7 @@ pairs such as "Batten and Lidwin"):
 2. Head-word lists (from GNIS) and the classifier.
 3. Compound plurals ("Booth and Buckskin Lakes" into two names, checked against GNIS).
 4. Form comparison and the inconsistencies list.
-5. The candidates CSV, written and read back.
+5. The phrase-labels CSV, written and read back.
 6. Worksheet integration, including the organization category.
 
 Revised build order (each step uses the one before it). The step numbers match `breadcrumbs_current_state.md`:
@@ -320,7 +320,7 @@ Revised build order (each step uses the one before it). The step numbers match `
 4. Form comparison. Built in simplified form (decision 16): close spellings, an inserted initial, odd capitals,
    and "&" with "and". Not built: a road's base name across type words.
 5. The informal-name finding (Suggestions to Authors, p. 88). Next.
-6. The candidates CSV, once the label set has settled. Not built.
+6. The phrase-labels CSV (built as `phrase_labels.py`). The file is per report, named after it, and never overwritten: a rerun keeps existing rows and appends new phrases. It has a `label` column for the reviewer and a `suggested_label` column for an assistant's guess. The labels are recorded but not yet applied to the report. Rejected for now: using the labels to change the report, until the file has been used.
 7. The worksheet integration, with an organization category. Not built.
 8. Later: State abbreviations after place names, and organization-abbreviation consistency.
 
@@ -375,7 +375,7 @@ STA8 is read by people. No code queries it. Chapter 6 (geographic names) bears d
 | USGS must use officially approved geographic names. Authors verify both that a name is approved and that it names the right feature. | 83 | The posture of the tools: check GNIS, leave "which feature" to a person |
 | The BGN databases are authoritative for spelling and capitalization, ahead of the GPO Style Manual. | 83 | GNIS spelling check |
 | All words of a name are capitalized except articles and prepositions inside it (Fond du Lac, Lake of the Ozarks). Plural forms are capitalized (Potomac and James Rivers, Great Lakes). | 87 | GNIS spelling check. Compound names are step 3 |
-| A name that is not officially recognized by the BGN is informal and is not capitalized (Hathaway canyon is informal; Hathaway Creek canyon is acceptable). | 88 | Not built. The harvest's `geographic_not_in_gnis` list is the input: each capitalized name there is missing from GNIS, or should be lowercase or marked informal |
+| A name that is not officially recognized by the BGN is informal and is not capitalized (Hathaway canyon is informal; Hathaway Creek canyon is acceptable). | 88 | Built (step 5, `informal_names.py`). The harvest's `geographic_not_in_gnis` list is the input. Names ending in a facility word (lodge, airport, field, city) and names with an ALL-CAPS word are skipped. The "Hathaway Creek canyon" pattern is not checked |
 | Numbers in names are spelled out (Fourmile Run). | 88 | Not built |
 | Some names exist in hyphenated and unhyphenated forms. Use the BGN form. | 88-89 | GNIS spelling check |
 | No possessive apostrophe in a geographic name (Sallys Bend; Martha's Vineyard is the exception). † | 89 | Built. The GNIS check retries without the apostrophe and says what GNIS holds (`APOSTROPHE_RULE_NOTE`) |
@@ -437,3 +437,79 @@ compare the result with expected output kept in the repository.
 * **Layout.** A journal article differs from a USGS report (two columns, running heads, a different
   reference-list style, no cover pages to skip). `document_reader` was built around USGS reports, so expect to
   adjust it. This is untested, so try a journal PDF early.
+
+
+## 18. No configuration file for now: run every check, with network checks opt-in
+
+**Decision.** There is no TOML or YAML file that switches checks on and off. Every check runs and the report has one
+section per check, so a reviewer skips what they do not need. Checks that use a network service (the planned ITIS
+and NWIS/NHD checks) are opt-in command-line flags, off by default, so a run that does not pass the flag never
+touches the network. Settings that a run depends on (data-load dates, versions) are to be written in the report
+header. Word lists, starting with the flagged-term list, may later move to plain files that a non-programmer can own.
+
+**Why.** An unwanted section costs a reviewer little. The thresholds and word lists are still changing as each
+example report teaches something, so a file would freeze guesses. Options multiply the combinations to test.
+
+**Rejected.** A rules file that expresses the logic of a check (it grows into a small language that is hard to test),
+and per-user profiles (revisit if other reviewers ask for different behavior).
+
+## 19. Informal names (step 5) and heading detection
+
+**Decision.** STA8 p. 88 (an unofficial name is informal and not capitalized) is applied to place names in the
+harvest that GNIS lacks, as candidates only. Names of businesses, facilities, and municipalities (last word lodge,
+airport, field, city, and similar) and names that contain an ALL-CAPS word (model labels such as "LAK Lake") are
+left out, because they are proper names that the Board on Geographic Names does not govern. Each row shows the
+example text and, when one exists, a close GNIS spelling (rapidfuzz, within two edits).
+
+The reader now notes the font of each text block. A short block in a different font size or name than the body
+text, not ending like a sentence, is a heading. `ScopedDocument.page_text(mark_headings=True)` adds a period after
+each heading line, and only the harvest uses it. This keeps a heading ("Lake Levels") from joining the first word
+of the paragraph below it ("Lake water level ..."). The GNIS and Geolex scans keep the unmarked text.
+
+**Rejected.** A rule that skips names whose first and last words match (too narrow). Putting the period into the
+stored lines (it would change every other check). A "Hathaway Creek canyon" check (needs the word after the name).
+
+**Known gaps.** A geologic term that looks like a place ("Wisconsin Valley lobe") still appears as a candidate. The
+facility word list is incomplete by nature. Documents whose headings use the body font and size are not detected.
+
+## 20. Over-identify: hide nothing the reviewer might need
+
+**Decision.** When a rule would remove or hide a phrase to cut noise (headings, list letters such as "A. Layers",
+people, model names), the tools keep the phrase in the report. A reviewer filters. Any rule that does suppress
+something must say how many items it set aside.
+
+**Why.** A missed item is worse than a noisy row. Some noise looks the same as a real finding: "K. Hansen" has the
+same pattern as the list letter "H. Timing", and the form comparison found a real name mismatch ("K. Hansen" against
+"K. Hanson") only because the initials were kept.
+
+**The phrase-labels CSV.** Its `label` and `suggested_label` columns start empty and the program never fills them in.
+`suggested_label` has a value only when someone asks an assistant to read the CSV and the document. The labels are
+recorded and are not applied to the report (decision 14, item 6).
+
+**Not done, on purpose.** Dropping whole-heading phrases, list letters, rotated map labels, and people. Optional
+follow-ups that add findings and hide nothing: rejoin a line-end hyphen before a capital ("Streamflow- Routing"), and
+find lake names written without "Lake" in a comma list ("lakes, including Buckskin, Crawling Stone, Broken Bow").
+
+## 21. Harvest findings go into Table 1 of the worksheet, on by default
+
+**Decision.** `draft_review` runs the name harvest and adds four kinds of finding to Table 1, each marked
+"NOT VERIFIED": possible informal names, names with a close spelling elsewhere in the document, names written with
+unusual capitals, and names implied by lists that GNIS lacks or spells differently (`harvest_rows.py`). They use the
+existing categories and columns, and the Source column names the check ("Name harvest: ..."). `--no-harvest` turns
+them off, and `--harvest-output FILE` writes the full Markdown report in the same run.
+
+**Rules.** A harvest row is left out if its name already has a row from GNIS, Geolex, or another harvest finding.
+Two findings about one name are merged into one row. For a close-spelling pair, the name that is not in GNIS is
+listed, or the less common one if neither or both are in GNIS. A long list of official names is cut to three.
+
+**Why.** Table 1 is where authors are asked to act, and these findings ask for the same action. One table means one
+pass through the document. The findings are few (about 17 rows on the Haskell Lake report, which has 27 in all), and
+they are the most useful part of the harvest for colleagues who read only the Word file.
+
+**Rejected.** A third table (a second pass through the document). Putting roads, facilities, organizations, and
+unclassified phrases in the worksheet (hundreds of rows, little signal). Leaving the harvest off by default
+(colleagues would not see it).
+
+**Known noise.** Close spellings between list letters and model terms ("Kh B. Layers", "Lake Package" against "LAK
+Package"), and state names two edits apart ("South Dakota" against "North Dakota"). Accepted under decision 20.
+The two example worksheets in `examples/` were made before this change and do not have these rows.

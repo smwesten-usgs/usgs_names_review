@@ -16,19 +16,23 @@ Decisions and their reasons are in `design_decisions.md`; coding and environment
 3. From the repository root: `python -m ruff format`, `python -m ruff check`, `python -m pytest -q`. All should pass.
 4. `python examples/walkthrough_haskell_lake.py` shows the whole pipeline on a real report.
 
-**Next three things**, in order (each uses the one before):
+**Next things** (step 5 is done; steps 6 and 7 remain):
 
-1. **Step 5, the informal-name finding** (decision 15, STA p.88). Input: the phrases labeled
+1. **DONE: step 5, the informal-name finding** (`informal_names.py`, decisions 15 and 19). The original plan follows for reference. Input: the phrases labeled
    `geographic_not_in_gnis`. A capitalized place name that GNIS lacks is informal under STA8, so it should be
    lowercased ("Hathaway canyon") or accepted as informal, or the official name should be found. Plan: a small
    function in `name_harvest.py`, say `find_informal_names(classified)`, and one more section in the Markdown report
    with a neutral note. Leave out plural list forms ("Jerms Lakes"), because step 3 already checks those, and place
    names with a leading panel letter ("G. Tower Creek"). Tests use hand-built `ClassifiedPhrase` objects, as
    `tests/test_form_comparison.py` does. Expect noise: on Haskell Lake, "Unnamed Lake" and "Lake Levels Lake".
-2. **Step 6, the candidates CSV** (decision 14, item 4). One row per `unclassified` phrase with the columns
-   phrase, count, pages, example, and an empty `label`. A writer and a reader that checks each label against the
-   known label set, and a round-trip test. This lets a person or an assistant label the leftovers, with the labels
-   kept for audit. Settle the label set first.
+2. **DONE, with limits: step 6, the phrase-labels CSV** (`phrase_labels.py`, decision 14, item 4). One row per
+   `unclassified` phrase: phrase, count, pages, example, `label` (the reviewer's), `suggested_label` (an assistant's
+   guess). Named `<report>_unclassified_phrase_labels.csv`, written with `--labels-csv` (bare flag = default name).
+   An existing file is never overwritten: rows are kept and new phrases appended. Labels are checked against 10
+   labels. **Nothing reads the labels yet**: the report ignores them. First use, on the Upper Mississippi report
+   (172 rows): about 15% place names (mostly EPA ecoregions), a third headings and list letters, the rest
+   organizations, models, statistics, and people. Next options: a harvest rule for list letters ("C. Timing"), and
+   applying labels to the report (hide headings, people, and non-names; show organizations in their own section).
 3. **Step 7, worksheet integration.** Turn harvest results into worksheet rows, with an organization category in
    the extended tier (decision 13), so a reviewer works in one Word file. Build a flag on `draft_review` rather than
    changing the default output.
@@ -69,6 +73,8 @@ data release. This package tests how far deterministic Python, plus an assistant
 | `name_harvest` | Steps 1 to 3 of decision 14 (step 3: names implied by lists, such as "Squirrel and Squaw Lakes"): finds capitalized phrases, sorts them by head word (geographic not in GNIS, road name, organization, system or datum, Tribal term, compound name, citation, geologic unit, extends a GNIS name, unclassified). Writes a Markdown report. Not yet in the worksheet. `python -m usgs_names_review.name_harvest --help`. |
 | `form_comparison` | Step 4 (decision 16), uses `rapidfuzz`: pairs of harvested names with close spellings (typos, an inserted initial) and known names written with unusual capitals. Its two sections are added to the harvest report. |
 | `examples/walkthrough_haskell_lake.py` | Not a module. An annotated start-to-finish script that runs `draft_review` and the harvest on the Haskell Lake report and writes to `walkthrough_output/` (git-ignored). The top-level README explains how to run it. |
+| `informal_names` | Step 5 (decisions 15 and 19): capitalized place names that GNIS lacks, as possible informal names (STA8 p.88). Skips facility names and names with an ALL-CAPS word. Shows the example text and a close GNIS spelling. One more section in the harvest report. |
+| `phrase_labels` | Step 6 (decision 14): a CSV of the unclassified phrases for labeling, with a reviewer column and an assistant-suggestion column. Written by `name_harvest --labels-csv`. Labels are not yet applied to the report. |
 | `data_locations` | Where downloaded data is stored (`USGS_NAMES_REVIEW_DATA`). |
 
 `steering/names_review_procedure.md` is a draft procedure for an assistant or a person. It has not been run
@@ -82,9 +88,9 @@ end to end.
 | 2 | Head-word classification | Built |
 | 3 | Names implied by lists and pairs, checked against GNIS | Built |
 | 4 | Form comparison (decision 16) | Built |
-| 5 | Informal-name finding (STA p.88): a capitalized place name not in GNIS is informal | Next |
-| 6 | Candidates CSV with an empty `label` column, writer and reader | Not built |
-| 7 | Worksheet integration, with an organization category | Not built |
+| 5 | Informal-name finding (STA p.88): a capitalized place name not in GNIS is informal | Built (`informal_names.py`) |
+| 6 | Phrase-labels CSV (`phrase_labels.py`): writer, reader, validation, never overwritten | Built; labels not applied to the report |
+| 7 | Worksheet integration (`harvest_rows.py`, decision 21): four finding types into Table 1, on by default | Built. Organization category not built (organizations stay in the harvest report) |
 | 8 | Later: State abbreviations after place names (STA p.86), organization-abbreviation consistency (STA p.196) | Not built |
 
 Results on the examples: Haskell Lake gives 18 similar-spelling pairs and 3 unusual-capital forms; the Upper
@@ -127,6 +133,25 @@ code that catches most odd items, not all.
 13. **Extended tier** (decision 13), lower priority: organization names (consistency within the document) and
     NWIS station names and site numbers (current version only). Reported in their own category, apart from
     official names-review findings.
+
+## Added after step 5 (297 tests pass, ruff clean)
+
+* **Heading detection** (decision 19): the reader notes block fonts and marks headings. The harvest adds a period
+  after each heading, so "Lake Levels" no longer joins the next paragraph's first word. Check the effect on
+  `extends_gnis_name` and `unclassified` counts in both example reports.
+* **No config file; run everything; network checks are opt-in flags** (decision 18).
+* **Wish list, moved up** (in this order): (1) setup, a clearer README first-run path for new users, since several
+  colleagues are interested; (2) run provenance, with data-load dates and versions in each report header;
+  (3) word lists in plain files, starting with the flagged terms and the facility words.
+* **Over-identify** (decision 20): the leftovers stay in the report, and the phrase-labels CSV is for a person or an
+  assistant to work through. Its two label columns start empty. Optional follow-ups that hide nothing: rejoin a
+  line-end hyphen before a capital ("Streamflow- Routing"), and find lake names in a comma list ("lakes, including
+  Buckskin, Crawling Stone, Broken Bow").
+* **Fixed regression:** the heading marker once split sans-serif map labels ("Ike Walton. Lake."). A heading must
+  now be at least as large as the body text. Old reports made before this fix, including the Upper Mississippi
+  labels CSV, may still show the artifact.
+* **Known issue:** a geologic term that looks like a place ("Wisconsin Valley lobe") shows up as a possible
+  informal name. A fix needs the word after the name, so it belongs with the geologic gaps (priority item 5).
 
 ## Outside data sources looked at (not built)
 
