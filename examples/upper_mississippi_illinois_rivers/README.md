@@ -30,7 +30,11 @@ nor the states named on the same page resolves them (see decision 12 in `design/
 So with no county list, `draft_review` lists a correctly spelled shared name in Table 2 and records in the
 Source column how many features share it. It does not claim to know which feature the sentence means.
 
-## What the draft found (37 names: 4 in Table 1, 33 in Table 2)
+## What the draft found (47 names: 14 in Table 1, 33 in Table 2)
+
+Ten of the Table 1 rows come from the name harvest (their Source column starts with "Name harvest"). They are
+candidates marked NOT VERIFIED. The paragraphs below describe the 4 rows from GNIS, Geolex, and the flagged-term
+screen.
 
 * **St. Croix Falls** (p. 16), **St. Louis** (pp. 5, 14, 16), **St. Paul** (p. 5): GNIS spells "Saint", and
   Suggestions to Authors, 8th edition (p. 89) says words such as "Saint" are spelled out in geographic names

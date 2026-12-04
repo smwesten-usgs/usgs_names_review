@@ -42,6 +42,8 @@ from usgs_names_review import (
     geolex_scanner,
     gnis_scanner,
     gnis_state_checker,
+    harvest_rows,
+    name_harvest,
     review_writer,
 )
 
@@ -58,6 +60,12 @@ FLAGGED_TERM_SOURCE: str = "usgs_names_review flagged-term screen (word list in 
 FLAGGED_TERM_ACTION: str = (
     "NOT VERIFIED: contains a flagged term. Check the current Board on Geographic Names decisions "
     "and the context on the listed pages."
+)
+HARVEST_SCOPE_BULLET: str = (
+    "Name harvest: {row_count} row(s) in Table 1 come from a search of the text for names that GNIS and Geolex "
+    "do not settle (possible informal names, close spellings, unusual capitals, names implied by lists). Each "
+    "is a candidate marked NOT VERIFIED. Roads, facilities, organizations, and other names that no database "
+    "holds are not rows. Use --harvest-output to write the full harvest report."
 )
 NOT_COVERED_SCOPE_BULLET: str = (
     "Not covered: names inside figures (raster images), names not in GNIS (roads, airports, locks and dams), "
@@ -83,6 +91,8 @@ class DraftReviewSettings:
         overwrite: Replace an existing output file.
         data_directory: Folder that holds (or will hold) the GNIS GeoPackage.
         document_label: Short label used in the Instances column.
+        include_harvest: Add rows from the name harvest to Table 1 (see ``harvest_rows``).
+        harvest_output: Also write the name harvest report (Markdown) to this file, or None.
     """
 
     pdf_path: pathlib.Path
@@ -94,6 +104,8 @@ class DraftReviewSettings:
     overwrite: bool = False
     data_directory: pathlib.Path = gnis_state_checker.DEFAULT_DATA_DIRECTORY
     document_label: str = DEFAULT_DOCUMENT_LABEL
+    include_harvest: bool = True
+    harvest_output: pathlib.Path | None = None
 
     @property
     def ambiguity_is_finding(self) -> bool:
@@ -114,11 +126,13 @@ class DraftReviewResult:
         output_path: The Word document that was written.
         rows: Every row of the review.
         warnings: Plain-language notes (figure pages, reference scoping).
+        harvest_row_count: Number of rows that came from the name harvest.
     """
 
     output_path: pathlib.Path
     rows: list[review_writer.ReviewRow]
     warnings: list[str]
+    harvest_row_count: int = 0
 
 
 # --- Pure helpers -----------------------------------------------------------------------------
@@ -371,20 +385,36 @@ def run_draft_review(settings: DraftReviewSettings) -> DraftReviewResult:
         + build_flagged_term_rows(flagged_hits, settings.document_label)
     )
 
+    harvest_row_count = 0
+    if settings.include_harvest or settings.harvest_output is not None:
+        harvest = name_harvest.run_harvest(document, gnis_index, counties)
+        if settings.include_harvest:
+            extra_rows = harvest_rows.build_harvest_rows(harvest, settings.document_label, rows)
+            rows = rows + extra_rows
+            harvest_row_count = len(extra_rows)
+        if settings.harvest_output is not None:
+            name_harvest.write_harvest_markdown(
+                harvest, settings.pdf_path.name, settings.state_label, settings.harvest_output, settings.overwrite
+            )
+
     warnings = list(document.warnings)
     warnings.extend(figure_pages.figure_page_warnings(figure_pages.find_figure_pages(settings.pdf_path, document)))
+
+    scope_bullets = build_scope_bullets(settings.state_codes, settings.counties, settings.ambiguity_is_finding)
+    if settings.include_harvest:
+        scope_bullets.append(HARVEST_SCOPE_BULLET.format(row_count=harvest_row_count))
 
     content = review_writer.ReviewContent(
         title=settings.title,
         documents_description=(
             f"{settings.pdf_path.name} ({settings.document_label}, {len(document.pages)} PDF pages)"
         ),
-        scope_bullets=build_scope_bullets(settings.state_codes, settings.counties, settings.ambiguity_is_finding),
+        scope_bullets=scope_bullets,
         inconsistencies=warnings or ["None found by the automatic checks."],
         rows=rows,
     )
     written_path = review_writer.write_review_document(content, settings.output_path, settings.overwrite)
-    return DraftReviewResult(written_path, rows, warnings)
+    return DraftReviewResult(written_path, rows, warnings, harvest_row_count)
 
 
 # --- Command line -----------------------------------------------------------------------------
@@ -402,6 +432,10 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--overwrite", action="store_true", help="Replace the output file if it exists")
     parser.add_argument("--data-directory", type=pathlib.Path, default=gnis_state_checker.DEFAULT_DATA_DIRECTORY)
     parser.add_argument("--label", default=DEFAULT_DOCUMENT_LABEL, help="Label for the Instances column")
+    parser.add_argument("--no-harvest", action="store_true", help="Leave the name-harvest rows out of Table 1")
+    parser.add_argument(
+        "--harvest-output", type=pathlib.Path, help="Also write the name harvest report (Markdown) to this file"
+    )
     parser.add_argument("--summary-output", type=pathlib.Path, help="Also write the text summary to this file")
     return parser
 
@@ -419,6 +453,8 @@ def main() -> None:
         overwrite=arguments.overwrite,
         data_directory=arguments.data_directory,
         document_label=arguments.label,
+        include_harvest=not arguments.no_harvest,
+        harvest_output=arguments.harvest_output,
     )
     result = run_draft_review(settings)
     summary_lines = [f"Wrote {result.output_path}", *summarize_rows(result.rows)]

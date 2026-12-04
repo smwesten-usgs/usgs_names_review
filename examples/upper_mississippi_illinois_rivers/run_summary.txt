@@ -1,10 +1,20 @@
 Wrote examples\upper_mississippi_illinois_rivers\sir20255101_names_review_worksheet.docx
-Rows: 37 (Table 1: 4, Table 2: 33)
+Rows: 47 (Table 1: 14, Table 2: 33)
 
 TABLE 1 (needs a change or could not be verified):
+  [Geographic] B. Hydrology -> NOT VERIFIED: close to 'B. Hydrologic' (1 use), 2 edit(s) apart. Check which spelling is correct.  (MS p. 15)
+  [Geographic] CMCC-CMS Centro Euro‐Mediterraneo -> NOT VERIFIED: close to 'CMCC-CM Centro Euro‐Mediterraneo' (1 use), 1 edit(s) apart. Check which spelling is correct.  (MS p. 68)
+  [Geographic] M. Flow−duration -> NOT VERIFIED: close to 'M. Flow-duration' (19 uses), 1 edit(s) apart. Check which spelling is correct.  (MS p. 52)
+  [Geographic] Magnitude Minimum -> NOT VERIFIED: close to 'Magnitude Maximum' (1 use), 2 edit(s) apart. Check which spelling is correct.  (MS p. 18)
+  [Geographic] MPI-ESM-MR Max Planck Institute -> NOT VERIFIED: close to 'MPI-ESM-LR Max Planck Institute' (1 use), 1 edit(s) apart. Check which spelling is correct.  (MS p. 68)
   [Geographic] St. Croix Falls -> Saint Croix Falls  (MS p. 16)
   [Geographic] St. Louis -> Saint Louis  (MS pp. 5, 14, 16)
   [Geographic] St. Paul -> Saint Paul  (MS p. 5)
+  [Geographic] United States Donner -> NOT VERIFIED: close to 'United States Dunne' (2 uses), 2 edit(s) apart. Check which spelling is correct.  (MS p. 68)
+  [Geographic] Upper Mississippi and Illinois Rivers -> NOT VERIFIED: the implied name 'Upper Mississippi River' is not in GNIS.  (MS pp. 11, 14, 24, 26, 31, 58, 60, 62, 64, 66)
+  [Geographic] Upper Mississippi River Basin -> NOT VERIFIED: not in GNIS. If it is an informal name, write 'Upper Mississippi River basin'.  (MS p. 26)
+  [Geographic] Upper Mississippi River Restoration program -> NOT VERIFIED: written elsewhere as 'Upper Mississippi River Restoration Program'.  (MS pp. 5, 11, 31)
+  [Geographic] Upper Mississippi River System Basin -> NOT VERIFIED: not in GNIS. If it is an informal name, write 'Upper Mississippi River System basin'. written elsewhere as 'Upper Mississippi River System Basin'.  (MS pp. 15, 16, 17, 24, 25, 31, 37)
   [Geologic] World Climate Research Programme’s Working Group -> NOT VERIFIED. No Geolex unit has this name.  (MS p. 5)
 
 TABLE 2 (no action):

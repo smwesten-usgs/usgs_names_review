@@ -66,6 +66,11 @@ judgment calls. The output is a draft Word document in the two-table FSP layout.
 geologic names checked against Geolex, and a screen for flagged terms. It does not cover names inside
 raster figures, names that are not in GNIS, or Tribal and biologic names.
 
+By default the draft also runs the name harvest (next section) and adds its main findings to Table 1, each marked
+NOT VERIFIED: possible informal names, close spellings, unusual capitals, and names implied by lists. Roads,
+facilities, organizations, and other names that no database holds are not rows. Add `--harvest-output FILE` to
+write the full harvest report in the same run, or `--no-harvest` to leave the harvest rows out.
+
 ## Find names that are not in GNIS
 
 `draft_review` only sees names that GNIS or Geolex hold. The name harvest looks for the rest (roads, airports,
@@ -78,7 +83,24 @@ python -m usgs_names_review.name_harvest report.pdf WI --counties Vilas,Oneida -
 ```
 
 The result is a Markdown file. Read the sections on spelling variants, unusual capitals, implied names, and
-place names that GNIS lacks first. It is a screen, so it will miss some names and report some that are fine.
+place names that GNIS lacks first, and the possible informal names (capitalized names that GNIS lacks; see
+Suggestions to Authors, p. 88). It is a screen, so it will miss some names and report some that are fine. The
+tools prefer to over-identify: nothing is hidden because it looks unlikely to matter.
+
+Capitalized phrases that no rule could sort (headings, people, models, odd place names) stay in the report as
+`unclassified`. To work through them in a spreadsheet, add `--labels-csv`:
+
+```
+python -m usgs_names_review.name_harvest report.pdf WI --markdown-output report_name_harvest.md --labels-csv
+```
+
+This writes `report_unclassified_phrase_labels.csv` next to the Markdown file. Each row is a phrase with its
+count, pages, and an example. The `label` column is for you, and the `suggested_label` column is for an assistant.
+Both start empty, and the program never fills them in. Filling in `label` has no effect on the Markdown report or
+the Word worksheet: nothing reads the labels except a check that each one is in the allowed set. Label phrases only
+if you want a record of your decisions, or want to hand the file to an assistant. If you ask an assistant (an LLM, for example) to help, give it the CSV and the PDF
+and ask it to fill `suggested_label` from the allowed labels listed in `phrase_labels.py`. A file that already
+exists is never overwritten: a rerun keeps your rows and adds new phrases at the end.
 
 ## Run the walkthrough
 

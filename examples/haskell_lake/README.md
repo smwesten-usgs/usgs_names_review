@@ -21,7 +21,11 @@ python -m usgs_names_review.draft_review examples\haskell_lake\sir20205024.pdf W
     --summary-output examples\haskell_lake\run_summary.txt
 ```
 
-## What the draft found (48 names: 12 in Table 1, 36 in Table 2)
+## What the draft found (63 names: 27 in Table 1, 36 in Table 2)
+
+Fifteen of the Table 1 rows come from the name harvest (their Source column starts with "Name harvest"). They are
+candidates marked NOT VERIFIED: possible informal names, close spellings, unusual capitals, and names implied by
+lists. The paragraphs below describe the 12 rows from GNIS, Geolex, and the flagged-term screen.
 
 Useful findings:
 
