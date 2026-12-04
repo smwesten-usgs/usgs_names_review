@@ -71,6 +71,11 @@ LINE_NUMBER_PATTERN: re.Pattern[str] = re.compile(r"^\d{1,3}$")
 MINIMUM_LINE_NUMBERS_PER_PAGE: int = 15
 MINIMUM_RISING_FRACTION: float = 0.8  # share of steps that rise, on a numbered page
 MINIMUM_NUMBERED_PAGE_FRACTION: float = 0.4  # share of text pages that must look numbered
+HEADING_MAXIMUM_LINES: int = 2  # a heading block has at most this many lines
+HEADING_MARK: str = "."  # added after a heading line by ``ScopedDocument.page_text(mark_headings=True)``
+HEADING_ENDING_PUNCTUATION: str = ".?!:;,"  # a block ending like this is a sentence, not a heading
+BOUNDING_BOX_DECIMALS: int = 0  # block boxes from two PyMuPDF modes are matched after rounding
+FONT_SIZE_DECIMALS: int = 1
 
 
 # --- Configuration and data structures -------------------------------------------
@@ -110,11 +115,17 @@ class RawBlock:
         top_fraction: Top edge as a fraction of page height.
         bottom_fraction: Bottom edge as a fraction of page height.
         raw_lines: The block's lines exactly as extracted.
+        font_size: Point size of the block's most common style (0.0 if unknown).
+        font_name: Font name of the block's most common style (empty if unknown).
+        is_heading: True if the block looks like a heading (see ``mark_headings``).
     """
 
     top_fraction: float
     bottom_fraction: float
     raw_lines: list[str]
+    font_size: float = 0.0
+    font_name: str = ""
+    is_heading: bool = False
 
 
 @dataclasses.dataclass
@@ -132,6 +143,7 @@ class PageRecord:
         captions: Figure and table caption lines found on the page.
         reference_line_count: Lines dropped because they were in a reference list.
         running_header_count: Header and footer blocks removed.
+        heading_lines: Cleaned text of the last line of each heading block (see ``mark_headings``).
     """
 
     pdf_page: int
@@ -143,6 +155,7 @@ class PageRecord:
     captions: list[str] = dataclasses.field(default_factory=list)
     reference_line_count: int = 0
     running_header_count: int = 0
+    heading_lines: set[str] = dataclasses.field(default_factory=set)
 
 
 @dataclasses.dataclass
@@ -167,18 +180,23 @@ class ScopedDocument:
         """Return the pages that were not excluded as a whole."""
         return [page for page in self.pages if page.excluded_reason is None]
 
-    def page_text(self, pdf_page: int) -> str:
+    def page_text(self, pdf_page: int, mark_headings: bool = False) -> str:
         """Return one page's kept text as a single string, with wrapped lines rejoined.
 
         Args:
             pdf_page: PDF page number (1-based).
+            mark_headings: If True, add a period after each heading line so that a heading with no ending
+                punctuation is not read as part of the sentence that follows it.
 
         Returns:
             The page text, or an empty string for an excluded or unknown page.
         """
         for page in self.pages:
             if page.pdf_page == pdf_page and page.excluded_reason is None:
-                return join_wrapped_lines(page.lines)
+                lines = page.lines
+                if mark_headings and page.heading_lines:
+                    lines = [f"{line}{HEADING_MARK}" if line in page.heading_lines else line for line in lines]
+                return join_wrapped_lines(lines)
         return ""
 
     def count_instances(self, name: str, case_sensitive: bool = True) -> dict[int, int]:
@@ -377,12 +395,86 @@ def extract_raw_blocks(page: pymupdf.Page) -> list[RawBlock]:
         Text blocks with their vertical position as fractions of the page height.
     """
     height = page.rect.height
+    style_by_box: dict[tuple[int, ...], tuple[float, str]] = {}
+    for dict_block in page.get_text("dict")["blocks"]:
+        if dict_block["type"] == BLOCK_TYPE_TEXT:
+            style_by_box[_box_key(dict_block["bbox"])] = _dominant_style(dict_block)
     blocks: list[RawBlock] = []
     for x0, y0, x1, y1, text, _block_number, block_type in page.get_text("blocks"):
         if block_type != BLOCK_TYPE_TEXT or not text.strip():
             continue
-        blocks.append(RawBlock(y0 / height, y1 / height, text.split("\n")))
+        font_size, font_name = style_by_box.get(_box_key((x0, y0, x1, y1)), (0.0, ""))
+        blocks.append(RawBlock(y0 / height, y1 / height, text.split("\n"), font_size, font_name))
     return blocks
+
+
+def _box_key(box: Sequence[float]) -> tuple[int, ...]:
+    """Round a bounding box so that the same block matches between PyMuPDF's "blocks" and "dict" modes."""
+    return tuple(round(value, BOUNDING_BOX_DECIMALS) for value in box)
+
+
+def _dominant_style(dict_block: dict) -> tuple[float, str]:
+    """Return the (font size, font name) that covers the most characters of a "dict"-mode text block."""
+    characters_by_style: collections.Counter[tuple[float, str]] = collections.Counter()
+    for line in dict_block["lines"]:
+        for span in line["spans"]:
+            characters_by_style[(round(span["size"], FONT_SIZE_DECIMALS), span["font"])] += len(span["text"])
+    if not characters_by_style:
+        return (0.0, "")
+    return characters_by_style.most_common(1)[0][0]
+
+
+def find_body_style(blocks_by_page: dict[int, list[RawBlock]]) -> tuple[float, str] | None:
+    """Find the font size and name that cover the most characters in the document.
+
+    Args:
+        blocks_by_page: Raw blocks for every page.
+
+    Returns:
+        The body style, or None if no block carries font information.
+    """
+    characters_by_style: collections.Counter[tuple[float, str]] = collections.Counter()
+    for blocks in blocks_by_page.values():
+        for block in blocks:
+            if block.font_name:
+                characters_by_style[(block.font_size, block.font_name)] += sum(len(line) for line in block.raw_lines)
+    if not characters_by_style:
+        return None
+    return characters_by_style.most_common(1)[0][0]
+
+
+def mark_headings(blocks_by_page: dict[int, list[RawBlock]]) -> dict[int, list[RawBlock]]:
+    """Mark blocks that look like headings.
+
+    A heading block is short (at most ``HEADING_MAXIMUM_LINES`` lines), does not end like a sentence, and is set
+    in a different font size or font name than the body text of the document. The harvest uses the mark to keep a
+    heading ("Lake Levels") from running into the first word of the paragraph below it.
+
+    Args:
+        blocks_by_page: Raw blocks for every page.
+
+    Returns:
+        New block lists with ``is_heading`` set. If the document has no font information, nothing is marked.
+    """
+    body_style = find_body_style(blocks_by_page)
+    if body_style is None:
+        return blocks_by_page
+    marked: dict[int, list[RawBlock]] = {}
+    for pdf_page, blocks in blocks_by_page.items():
+        marked_blocks: list[RawBlock] = []
+        for block in blocks:
+            lines = [line.strip() for line in block.raw_lines if line.strip()]
+            is_heading = (
+                bool(lines)
+                and bool(block.font_name)
+                and (block.font_size, block.font_name) != body_style
+                and block.font_size >= body_style[0]  # map labels, table text, and captions are smaller
+                and len(lines) <= HEADING_MAXIMUM_LINES
+                and not lines[-1].endswith(tuple(HEADING_ENDING_PUNCTUATION))
+            )
+            marked_blocks.append(dataclasses.replace(block, is_heading=is_heading))
+        marked[pdf_page] = marked_blocks
+    return marked
 
 
 def _block_text(block: RawBlock) -> str:
@@ -502,7 +594,7 @@ def remove_line_number_lines(blocks_by_page: dict[int, list[RawBlock]]) -> dict[
         for block in blocks:
             lines = [line for line in block.raw_lines if not LINE_NUMBER_PATTERN.match(line.strip())]
             if any(line.strip() for line in lines):
-                kept_blocks.append(RawBlock(block.top_fraction, block.bottom_fraction, lines))
+                kept_blocks.append(dataclasses.replace(block, raw_lines=lines))
         cleaned[pdf_page] = kept_blocks
     return cleaned
 
@@ -539,6 +631,7 @@ def read_pdf(
         warnings.append("Margin line numbers were detected and removed. Locators are PDF pages.")
 
     repeated_keys = find_repeated_zone_keys(blocks_by_page, config)
+    blocks_by_page = mark_headings(blocks_by_page)
 
     # Pass 1: split each page into header text (page numbers) and body blocks.
     printed_labels: dict[int, PageNumberMatch] = {}
@@ -603,6 +696,11 @@ def read_pdf(
             image_count=image_counts[pdf_page],
             character_count=character_count,
             running_header_count=removed_header_counts[pdf_page],
+            heading_lines={
+                clean_line([line for line in block.raw_lines if line.strip()][-1])
+                for block in body_blocks
+                if block.is_heading
+            },
         )
         if pdf_page in config.skip_pages:
             record.excluded_reason = "skip_pages (caller)"

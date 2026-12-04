@@ -306,3 +306,83 @@ def test_line_numbers_can_be_kept(tmp_path: pathlib.Path) -> None:
     scoped = reader.read_pdf(build_numbered_pdf(tmp_path / "numbered.pdf"), "MS", config)
     assert not any("Margin line numbers" in warning for warning in scoped.warnings)
     assert "12" in scoped.page_text(2)
+
+
+# --- Headings ---------------------------------------------------------------------------------
+
+BODY_STYLE: tuple[float, str] = (10.0, "TimesNewRomanPSMT")
+HEADING_FONT_SIZE: float = 14.0
+HEADING_FONT_NAME: str = "Univers-Condensed"
+
+
+def make_styled_block(
+    lines: list[str],
+    font_size: float = BODY_STYLE[0],
+    font_name: str = BODY_STYLE[1],
+) -> reader.RawBlock:
+    """Build a raw block with a font style."""
+    return reader.RawBlock(0.5, 0.52, lines, font_size, font_name)
+
+
+def test_a_short_block_in_another_font_without_ending_punctuation_is_a_heading() -> None:
+    body = make_styled_block(["Lake water level elevations were measured seasonally at several lakes."] * 3)
+    heading = make_styled_block(["Lake Levels"], HEADING_FONT_SIZE, HEADING_FONT_NAME)
+    marked = reader.mark_headings({1: [body, heading]})
+    assert [block.is_heading for block in marked[1]] == [False, True]
+
+
+def test_a_block_in_the_body_style_is_not_a_heading() -> None:
+    body = make_styled_block(["Lake water level elevations were measured seasonally at several lakes."] * 3)
+    short_body_block = make_styled_block(["Tower Creek"])
+    marked = reader.mark_headings({1: [body, short_body_block]})
+    assert not any(block.is_heading for block in marked[1])
+
+
+def test_a_block_that_ends_like_a_sentence_is_not_a_heading() -> None:
+    body = make_styled_block(["Lake water level elevations were measured seasonally at several lakes."] * 3)
+    caption = make_styled_block(["Figure 1. Map of the area."], HEADING_FONT_SIZE, HEADING_FONT_NAME)
+    marked = reader.mark_headings({1: [body, caption]})
+    assert not marked[1][1].is_heading
+
+
+def test_a_long_block_in_another_font_is_not_a_heading() -> None:
+    body = make_styled_block(["Lake water level elevations were measured seasonally at several lakes."] * 3)
+    legend = make_styled_block(["Lake", "River", "Creek"], HEADING_FONT_SIZE, HEADING_FONT_NAME)
+    marked = reader.mark_headings({1: [body, legend]})
+    assert not marked[1][1].is_heading
+
+
+def test_a_block_in_a_smaller_font_is_not_a_heading() -> None:
+    body = make_styled_block(["Lake water level elevations were measured seasonally at several lakes."] * 3)
+    map_label = make_styled_block(["Ike Walton"], 7.0, HEADING_FONT_NAME)
+    marked = reader.mark_headings({1: [body, map_label]})
+    assert not marked[1][1].is_heading
+
+
+def test_nothing_is_marked_when_the_document_has_no_font_information() -> None:
+    blocks = {1: [reader.RawBlock(0.5, 0.52, ["Lake Levels"])]}
+    assert reader.mark_headings(blocks) == blocks
+
+
+def write_heading_and_paragraph_pdf(pdf_path: pathlib.Path) -> None:
+    """Write a one-page PDF with a large heading and a paragraph that starts with the same word."""
+    document = pymupdf.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_text((72, 120), "Lake Levels", fontsize=HEADING_FONT_SIZE, fontname="helv")
+    paragraph_lines = [
+        "Lake water level elevations were measured seasonally at several lakes in the study area",
+        "and the results were compared with the records kept by the local lake association over time.",
+        "The measurements were made with a steel tape from fixed reference points on each shore.",
+    ]
+    for line_number, line in enumerate(paragraph_lines):
+        page.insert_text((72, 150 + 14 * line_number), line, fontsize=10, fontname="tiro")
+    document.save(pdf_path)
+    document.close()
+
+
+def test_page_text_adds_a_period_after_a_heading_only_when_asked(tmp_path: pathlib.Path) -> None:
+    pdf_path = tmp_path / "headings.pdf"
+    write_heading_and_paragraph_pdf(pdf_path)
+    document = reader.read_pdf(pdf_path)
+    assert "Lake Levels Lake water level" in document.page_text(1)
+    assert "Lake Levels. Lake water level" in document.page_text(1, mark_headings=True)
