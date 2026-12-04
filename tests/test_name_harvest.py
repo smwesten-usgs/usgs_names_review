@@ -645,3 +645,13 @@ def test_a_package_name_does_not_run_into_the_next_legend_entry() -> None:
 
     assert "LAK Package" in words_per_run
     assert "Tower Creek" in words_per_run
+
+
+def test_write_harvest_markdown_refuses_to_replace_a_file_unless_asked(tmp_path: pathlib.Path) -> None:
+    empty_result = harvest.HarvestResult([], {}, [], [], [], [])
+    output_path = tmp_path / "harvest.md"
+    harvest.write_harvest_markdown(empty_result, "report.pdf", "WI", output_path)
+    assert output_path.read_text(encoding="utf-8").startswith("# Name harvest: report.pdf")
+    with pytest.raises(FileExistsError):
+        harvest.write_harvest_markdown(empty_result, "report.pdf", "WI", output_path)
+    harvest.write_harvest_markdown(empty_result, "report.pdf", "WI", output_path, overwrite=True)

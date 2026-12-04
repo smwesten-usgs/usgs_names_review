@@ -29,8 +29,12 @@ import dataclasses
 import pathlib
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING
 
 from usgs_names_review import document_reader, gnis_scanner, gnis_state_checker
+
+if TYPE_CHECKING:
+    from usgs_names_review import form_comparison, informal_names
 
 # --- Constants --------------------------------------------------------------------------------
 
@@ -444,7 +448,7 @@ def extract_phrases(document: document_reader.ScopedDocument) -> list[HarvestedP
     """
     phrases: dict[str, HarvestedPhrase] = {}
     for page in document.kept_pages():
-        text = document.page_text(page.pdf_page)
+        text = document.page_text(page.pdf_page, mark_headings=True)
         tokens = text.replace("/", " / ").split()
         for words, start_index, end_index in extract_runs_from_text(text):
             written = " ".join(words)
@@ -717,7 +721,7 @@ def find_implied_names(
         entry.pages[page_number] = entry.pages.get(page_number, 0) + 1
 
     for page in document.kept_pages():
-        text = " ".join(document.page_text(page.pdf_page).split())
+        text = " ".join(document.page_text(page.pdf_page, mark_headings=True).split())
         for match in LIST_PATTERN.finditer(text):
             for name in implied_names_from_list(match, geographic_head_words):
                 record(name, KIND_LIST, " ".join(_clean_item(match.group(0))), page.pdf_page)
@@ -939,6 +943,98 @@ def build_markdown_report(
 # --- Command line -----------------------------------------------------------------------------
 
 
+@dataclasses.dataclass
+class HarvestResult:
+    """Everything the harvest finds in one document.
+
+    Attributes:
+        classified: Every harvested phrase with its label.
+        head_words: Geographic head words derived from GNIS.
+        implied_names: Names implied by lists and pairs, with their GNIS checks.
+        similar_pairs: Pairs of names with close spellings (``form_comparison``).
+        case_oddities: Names written with unusual capitals (``form_comparison``).
+        informal_candidates: Capitalized place names that GNIS lacks (``informal_names``).
+    """
+
+    classified: list[ClassifiedPhrase]
+    head_words: dict[str, str]
+    implied_names: list[ImpliedName]
+    similar_pairs: list[form_comparison.SimilarNamePair]
+    case_oddities: list[form_comparison.CaseOddity]
+    informal_candidates: list[informal_names.InformalNameCandidate]
+
+
+def run_harvest(
+    document: document_reader.ScopedDocument,
+    gnis_index: gnis_state_checker.GnisIndex,
+    counties: Sequence[str] | None = None,
+) -> HarvestResult:
+    """Run steps 1 to 5 of the harvest on a document.
+
+    Args:
+        document: A scoped document (``document_reader.read_pdf``).
+        gnis_index: GNIS index for the states searched.
+        counties: Study-area counties used to narrow the checks of implied names, or None.
+
+    Returns:
+        The classified phrases and the results of the later steps.
+    """
+    # Imported here because these modules import this one.
+    from usgs_names_review import form_comparison, informal_names
+
+    head_words = build_head_word_table(gnis_index.official_records())
+    implied_names = find_implied_names(document, head_words)
+    attach_gnis_checks(implied_names, gnis_index, list(counties) if counties else None)
+
+    def is_in_gnis(name: str) -> bool:
+        return gnis_index.check(name).status != gnis_state_checker.STATUS_NOT_IN_GNIS
+
+    classified = classify_phrases(extract_phrases(document), head_words, is_in_gnis)
+    return HarvestResult(
+        classified=classified,
+        head_words=head_words,
+        implied_names=implied_names,
+        similar_pairs=form_comparison.find_similar_names(classified),
+        case_oddities=form_comparison.find_case_oddities(document, classified),
+        informal_candidates=informal_names.find_informal_names(
+            classified, [record.name for record in gnis_index.official_records()]
+        ),
+    )
+
+
+def write_harvest_markdown(
+    harvest: HarvestResult,
+    source_name: str,
+    states: str,
+    output_path: pathlib.Path,
+    overwrite: bool = False,
+) -> None:
+    """Write the harvest report as a Markdown file.
+
+    Args:
+        harvest: Output of ``run_harvest``.
+        source_name: File name of the document, shown in the heading.
+        states: The states whose GNIS files were used (for example ``"WI"`` or ``"IA, IL"``).
+        output_path: The Markdown file to write.
+        overwrite: Replace the file if it exists.
+
+    Raises:
+        FileExistsError: If the file exists and ``overwrite`` is false.
+    """
+    # Imported here because these modules import this one.
+    from usgs_names_review import form_comparison, informal_names
+
+    if output_path.exists() and not overwrite:
+        raise FileExistsError(f"{output_path} exists. Use --overwrite to replace it.")
+    extra_sections = form_comparison.build_markdown_sections(harvest.similar_pairs, harvest.case_oddities)
+    informal_section = informal_names.build_markdown_section(harvest.informal_candidates)
+    if informal_section is not None:
+        extra_sections.append(informal_section)
+    report = build_markdown_report(harvest.classified, source_name, states, harvest.implied_names, extra_sections)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(report, encoding="utf-8", newline="\n")
+
+
 def _parse_skip_pages(text: str) -> tuple[int, ...]:
     """Parse ``"1,2,3"`` into page numbers."""
     return tuple(int(item) for item in text.split(",") if item.strip())
@@ -954,6 +1050,15 @@ def main() -> None:
     parser.add_argument("--show", type=int, default=25, help="Phrases to show per label")
     parser.add_argument("--markdown-output", type=pathlib.Path, help="Also write every phrase to a Markdown file")
     parser.add_argument("--overwrite", action="store_true", help="Replace the Markdown file if it exists")
+    parser.add_argument(
+        "--labels-csv",
+        nargs="?",
+        const=pathlib.Path(),
+        default=None,
+        type=pathlib.Path,
+        help="Write unclassified phrases to a CSV for labeling. Give a path, or no value to name the file after "
+        "the report. An existing file is never overwritten: its rows are kept and new phrases are added at the end",
+    )
     arguments = parser.parse_args()
 
     state_codes = [code.strip().upper() for code in arguments.state_codes.split(",") if code.strip()]
@@ -962,21 +1067,21 @@ def main() -> None:
     )
     paths = {code: gnis_state_checker.ensure_state_geopackage(code) for code in state_codes}
     index = gnis_state_checker.GnisIndex.from_geopackages(paths)
-    head_words = build_head_word_table(index.official_records())
-    implied_names = find_implied_names(document, head_words)
     counties = [county.strip() for county in arguments.counties.split(",") if county.strip()]
-    attach_gnis_checks(implied_names, index, counties or None)
+    harvest = run_harvest(document, index, counties or None)
+    head_words = harvest.head_words
+    implied_names = harvest.implied_names
+    classified = harvest.classified
+    similar_pairs = harvest.similar_pairs
+    case_oddities = harvest.case_oddities
+    informal_candidates = harvest.informal_candidates
+    # Imported here because these modules import this one.
+    from usgs_names_review import phrase_labels
 
-    def is_in_gnis(name: str) -> bool:
-        return index.check(name).status != gnis_state_checker.STATUS_NOT_IN_GNIS
-
-    classified = classify_phrases(extract_phrases(document), head_words, is_in_gnis)
-    # Imported here because form_comparison imports this module.
-    from usgs_names_review import form_comparison
-
-    similar_pairs = form_comparison.find_similar_names(classified)
-    case_oddities = form_comparison.find_case_oddities(document, classified)
-    print(f"similar-spelling pairs: {len(similar_pairs)}; unusual-capital forms: {len(case_oddities)}")
+    print(
+        f"similar-spelling pairs: {len(similar_pairs)}; unusual-capital forms: {len(case_oddities)}; "
+        f"possible informal names: {len(informal_candidates)}"
+    )
     by_label = group_by_label(classified)
     print(f"{len(classified)} phrases; head words known: {len(head_words)}; implied names: {len(implied_names)}")
     for label in REPORT_LABEL_ORDER:
@@ -988,18 +1093,23 @@ def main() -> None:
             forms = f"  forms: {dict(item.phrase.forms)}" if len(item.phrase.forms) > 1 else ""
             print(f"  {item.phrase.total_count:>3}  {item.phrase.best_form}  [p.{shown}]{forms}")
 
+    if arguments.labels_csv is not None:
+        labels_path = arguments.labels_csv
+        if labels_path == pathlib.Path():
+            labels_path = phrase_labels.default_labels_path(arguments.pdf_path, arguments.markdown_output)
+        existing_count, added_count = phrase_labels.write_phrase_labels_csv(labels_path, classified)
+        label_counts = phrase_labels.count_labels(phrase_labels.read_phrase_labels_csv(labels_path))
+        print(f"\nPhrase-labels CSV {labels_path}: {existing_count} rows kept, {added_count} added.")
+        print(f"Labels: {label_counts}")
+
     if arguments.markdown_output:
-        if arguments.markdown_output.exists() and not arguments.overwrite:
-            raise FileExistsError(f"{arguments.markdown_output} exists. Use --overwrite to replace it.")
-        report = build_markdown_report(
-            classified,
+        write_harvest_markdown(
+            harvest,
             arguments.pdf_path.name,
             ", ".join(sorted(state_codes)),
-            implied_names,
-            form_comparison.build_markdown_sections(similar_pairs, case_oddities),
+            arguments.markdown_output,
+            arguments.overwrite,
         )
-        arguments.markdown_output.parent.mkdir(parents=True, exist_ok=True)
-        arguments.markdown_output.write_text(report, encoding="utf-8", newline="\n")
         print(f"\nWrote {arguments.markdown_output}")
 
 
