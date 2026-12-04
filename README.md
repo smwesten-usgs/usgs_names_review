@@ -131,10 +131,12 @@ downloading. It is added to the User-Agent text and is never stored in the code.
 
 ## Layout
 
-- `src/usgs_names_review/`: the modules (PDF reader, GNIS and Geolex checks, figure pages, Word writer)
+- `src/usgs_names_review/`: the modules (PDF reader, GNIS and Geolex checks, the name harvest and its checks,
+  figure pages, Word writer)
 - `tests/`: pytest tests
 - `examples/`: two published reports with the review worksheets the tools produce from them, and the
   annotated walkthrough script
 - `design/`: design decisions, the coding and environment expectations, and a current-state note
-- `reference/`: *Suggestions to Authors*, 8th edition, the style source for the rules the tools check
+- `reference/`: *Suggestions to Authors*, 8th edition (the style source for the rules the tools check) and the 7th
+  edition (used only where the 8th is silent)
 - `steering/names_review_procedure.md`: draft procedure for an assistant or a person

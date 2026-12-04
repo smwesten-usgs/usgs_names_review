@@ -1,7 +1,7 @@
 # Breadcrumbs: current state
 
-First written at the initial commit; last updated after harvest step 4, the walkthrough script, and the
-design-decisions refresh (276 tests pass, ruff clean). It stands alone. Update it (or add a dated file) when
+First written at the initial commit; last updated after harvest steps 5 to 8 (informal names, phrase labels, worksheet rows,
+STA8 style check), heading detection, and decisions 18 to 23 (329 tests pass, ruff clean). It stands alone. Update it (or add a dated file) when
 something significant changes. Check `git status -sb` for anything not yet committed or pushed.
 Decisions and their reasons are in `design_decisions.md`; coding and environment rules are in
 `expectations_for_kiro.md`.
@@ -16,26 +16,20 @@ Decisions and their reasons are in `design_decisions.md`; coding and environment
 3. From the repository root: `python -m ruff format`, `python -m ruff check`, `python -m pytest -q`. All should pass.
 4. `python examples/walkthrough_haskell_lake.py` shows the whole pipeline on a real report.
 
-**Next things** (step 5 is done; steps 6 and 7 remain):
+**Done since the last note:** harvest steps 5 to 8, heading detection, and the worksheet integration (decisions 18
+to 23). `draft_review` now adds the harvest findings to Table 1 by default (`--no-harvest` turns that off).
 
-1. **DONE: step 5, the informal-name finding** (`informal_names.py`, decisions 15 and 19). The original plan follows for reference. Input: the phrases labeled
-   `geographic_not_in_gnis`. A capitalized place name that GNIS lacks is informal under STA8, so it should be
-   lowercased ("Hathaway canyon") or accepted as informal, or the official name should be found. Plan: a small
-   function in `name_harvest.py`, say `find_informal_names(classified)`, and one more section in the Markdown report
-   with a neutral note. Leave out plural list forms ("Jerms Lakes"), because step 3 already checks those, and place
-   names with a leading panel letter ("G. Tower Creek"). Tests use hand-built `ClassifiedPhrase` objects, as
-   `tests/test_form_comparison.py` does. Expect noise: on Haskell Lake, "Unnamed Lake" and "Lake Levels Lake".
-2. **DONE, with limits: step 6, the phrase-labels CSV** (`phrase_labels.py`, decision 14, item 4). One row per
-   `unclassified` phrase: phrase, count, pages, example, `label` (the reviewer's), `suggested_label` (an assistant's
-   guess). Named `<report>_unclassified_phrase_labels.csv`, written with `--labels-csv` (bare flag = default name).
-   An existing file is never overwritten: rows are kept and new phrases appended. Labels are checked against 10
-   labels. **Nothing reads the labels yet**: the report ignores them. First use, on the Upper Mississippi report
-   (172 rows): about 15% place names (mostly EPA ecoregions), a third headings and list letters, the rest
-   organizations, models, statistics, and people. Next options: a harvest rule for list letters ("C. Timing"), and
-   applying labels to the report (hide headings, people, and non-names; show organizations in their own section).
-3. **Step 7, worksheet integration.** Turn harvest results into worksheet rows, with an organization category in
-   the extended tier (decision 13), so a reviewer works in one Word file. Build a flag on `draft_review` rather than
-   changing the default output.
+**Next things**, in order:
+
+1. **Run provenance.** Write the data-load dates (GNIS and Geolex files), the package version, and the settings used
+   into each Word and Markdown report. Not built.
+2. **Setup for new users.** A clearer first-run path in the README (several colleagues are interested).
+3. **README (.txt and .md) and FGDC XML readers**, with consistency checks across the report, README, and XML
+   (priority item 3 below).
+4. **Word-list files** (flagged terms, facility words, terminology with a source such as "aquitard" from STA7, see
+   decisions 18, 22, and 23).
+5. Optional, and they hide nothing (decision 20): rejoin a line-end hyphen before a capital ("Streamflow- Routing"),
+   and find lake names in a comma list ("lakes, including Buckskin, Crawling Stone").
 
 **How we work** (agreements made while building this):
 
@@ -62,19 +56,21 @@ data release. This package tests how far deterministic Python, plus an assistant
 
 | Module (`src/usgs_names_review/`) | Does |
 |---|---|
-| `document_reader` | PDF to page-tagged text. Removes running headers, page numbers, margin line numbers, contents pages, and reference lists. Rebuilds letter-by-letter rotated labels. Cover pages must be passed as `skip_pages`. |
+| `document_reader` | PDF to page-tagged text. Removes running headers, page numbers, margin line numbers, contents pages, and reference lists. Rebuilds letter-by-letter rotated labels. Marks headings by font so they do not run into the next paragraph (decision 19). Cover pages must be passed as `skip_pages`. |
 | `gnis_state_checker` | Any-state GNIS lookup from the bulk file: official names, variants and renames (with the decision date), county filter, "St." to "Saint", flagged-word screen, state-file download. |
 | `gnis_scanner` | Finds every GNIS name in a document with no name list. Flags spelling that differs from GNIS. Filters single-word noise. Whole-text flagged-word scan. |
 | `geolex_client` | Local copy of all Geolex units. Says whether a written name is a recorded usage for a state, differs from it, has none there, or is not a unit (with close spellings). |
 | `geolex_scanner` | Finds "<Capitalized words> <rank word>" phrases and checks them. |
 | `figure_pages` | Flags figures whose labels are raster images. Renders pages and zoomed crops to a scratch folder. |
 | `review_writer` | The FSP two-table Word document and draft rows from GNIS and Geolex results. |
-| `draft_review` | Command that chains the above into a first-draft Word review: `python -m usgs_names_review.draft_review --help`. |
-| `name_harvest` | Steps 1 to 3 of decision 14 (step 3: names implied by lists, such as "Squirrel and Squaw Lakes"): finds capitalized phrases, sorts them by head word (geographic not in GNIS, road name, organization, system or datum, Tribal term, compound name, citation, geologic unit, extends a GNIS name, unclassified). Writes a Markdown report. Not yet in the worksheet. `python -m usgs_names_review.name_harvest --help`. |
+| `draft_review` | Command that chains the above into a first-draft Word review: `python -m usgs_names_review.draft_review --help`. By default it also adds the harvest findings to Table 1 (`--no-harvest` turns that off, `--harvest-output FILE` writes the harvest report). |
+| `name_harvest` | Steps 1 to 3 of decision 14 (step 3: names implied by lists, such as "Squirrel and Squaw Lakes"): finds capitalized phrases, sorts them by head word (geographic not in GNIS, road name, organization, system or datum, Tribal term, compound name, citation, geologic unit, extends a GNIS name, unclassified). Writes a Markdown report. `run_harvest` runs steps 1 to 5 and 8 and returns one result object. `python -m usgs_names_review.name_harvest --help`. |
 | `form_comparison` | Step 4 (decision 16), uses `rapidfuzz`: pairs of harvested names with close spellings (typos, an inserted initial) and known names written with unusual capitals. Its two sections are added to the harvest report. |
 | `examples/walkthrough_haskell_lake.py` | Not a module. An annotated start-to-finish script that runs `draft_review` and the harvest on the Haskell Lake report and writes to `walkthrough_output/` (git-ignored). The top-level README explains how to run it. |
 | `informal_names` | Step 5 (decisions 15 and 19): capitalized place names that GNIS lacks, as possible informal names (STA8 p.88). Skips facility names and names with an ALL-CAPS word. Shows the example text and a close GNIS spelling. One more section in the harvest report. |
 | `phrase_labels` | Step 6 (decision 14): a CSV of the unclassified phrases for labeling, with a reviewer column and an assistant-suggestion column. Written by `name_harvest --labels-csv`. Labels are not yet applied to the report. |
+| `harvest_rows` | Step 7 (decision 21): turns the harvest findings into Table 1 rows marked NOT VERIFIED, with duplicates removed. Used by `draft_review`. |
+| `nomenclature_style` | Step 8 (decisions 22 and 23): capitalized aquifer names, informal geologic event names, and "Mt."/"Ft." that STA8 says to lowercase or spell out, with the STA8 page. One more section in the harvest report. |
 | `data_locations` | Where downloaded data is stored (`USGS_NAMES_REVIEW_DATA`). |
 
 `steering/names_review_procedure.md` is a draft procedure for an assistant or a person. It has not been run
@@ -91,10 +87,11 @@ end to end.
 | 5 | Informal-name finding (STA p.88): a capitalized place name not in GNIS is informal | Built (`informal_names.py`) |
 | 6 | Phrase-labels CSV (`phrase_labels.py`): writer, reader, validation, never overwritten | Built; labels not applied to the report |
 | 7 | Worksheet integration (`harvest_rows.py`, decision 21): four finding types into Table 1, on by default | Built. Organization category not built (organizations stay in the harvest report) |
-| 8 | Later: State abbreviations after place names (STA p.86), organization-abbreviation consistency (STA p.196) | Not built |
+| 8 | Style check (decision 22, `nomenclature_style.py`): aquifer and informal-event names lowercase, "Mt." and "Ft." spelled out | Built |
+| 9 | Later: State abbreviations after place names (STA p.86), organization-abbreviation consistency (STA p.196) | Not built |
 
-Results on the examples: Haskell Lake gives 18 similar-spelling pairs and 3 unusual-capital forms; the Upper
-Mississippi/Illinois report gives 7 and 2. Real finds include "OLD PRARIE ROAD", "Noble F. Lee Memorial Field"
+Results on the examples: Haskell Lake gives 13 similar-spelling pairs and 3 unusual-capital forms; the Upper
+Mississippi/Illinois report gives 6 and 2. Real finds include "OLD PRARIE ROAD", "Noble F. Lee Memorial Field"
 against "Noble Lee Memorial Field", "K. Hansen" against "K. Hanson", and "Unnamed lake". Known noise: legend and
 panel labels ("A. Layers"), sentence-case headings, citation fragments. This is accepted; the preference is simple
 code that catches most odd items, not all.
@@ -108,14 +105,16 @@ code that catches most odd items, not all.
 ## What is missing, in priority order
 
 1. **Finish the pattern harvest for names not in GNIS** (airports, roads, local creeks, locks and dams, informal
-   features): steps 1 to 4 are built; steps 5 to 7 are described under "Resume here".
+   features): built (steps 1 to 8, decisions 14 to 22). The remaining noise is accepted under decision 20.
 2. **Recall check:** an independent human list of problem names for a published report, compared with the
    tool output. Until this exists, completeness cannot be claimed.
 3. **README (.txt and .md) and FGDC XML readers** (skip citations and contacts), and consistency checks
    across the report, README, and XML (spelling, capitalization, Saint/St.).
 4. **Run the steering file end to end** with an assistant on a full report.
 5. **Geologic gaps:** short forms ("Oneota"), plurals ("Decorah, Platteville and Glenwood Formations"), units
-   named only as aquifers, and misspellings in free text such as "pre-Cambrian".
+   named only as aquifers, and misspellings in free text such as "pre-Cambrian". The Illinois review comparison (decision 22) added: short unit
+   names in tables (a name with no rank word), terminology that STA8 does not state (aquitard, Precambrian; STA7
+   may be used, decision 23), and aquifer-name consistency and rank.
 6. **Flagged-term list:** it holds one word ("squaw"); it needs an owner and a source. Tribal names have no
    verified source and always go to a human.
 7. **Benchmark** (decision 11). The two example runs exist (`examples/`), but they have no vetted human review to
@@ -127,14 +126,14 @@ code that catches most odd items, not all.
     non-geologic phrases ending in a rank word.
 11. **Unread parts of the GNIS file** (historical features, BGN decisions): see "Reference data" in
     `design_decisions.md`.
-12. **Rules from Suggestions to Authors** (decision 15, `reference/sta8.pdf`): informal-name capitalization, State
-    abbreviations after place names, organization abbreviation consistency. The apostrophe retry and the Mount St.
-    Helens exception are built. Page 89 is marked "under review" in our copy.
+12. **Rules from Suggestions to Authors** (decision 15, `reference/sta8.pdf`): State abbreviations after place names,
+    organization abbreviation consistency. Built: the apostrophe retry, the Mount St. Helens exception, informal-name
+    capitalization (step 5), and the style check (decision 22). Page 89 is marked "under review" in our copy.
 13. **Extended tier** (decision 13), lower priority: organization names (consistency within the document) and
     NWIS station names and site numbers (current version only). Reported in their own category, apart from
     official names-review findings.
 
-## Added after step 5 (297 tests pass, ruff clean)
+## Added after step 5 (329 tests pass, ruff clean)
 
 * **Heading detection** (decision 19): the reader notes block fonts and marks headings. The harvest adds a period
   after each heading, so "Lake Levels" no longer joins the next paragraph's first word. Check the effect on
@@ -217,7 +216,7 @@ using any new service, and list a source under "Consulted" in `design_decisions.
 
 ## Open questions for the repo owner
 
-* `reference/sta8.pdf` is 12.7 MB and the example PDFs add about 18 MB.
+* `reference/sta8.pdf` is 12.7 MB, `reference/sta7.pdf` is 39.6 MB, and the example PDFs add about 18 MB.
 * Confirm the STA8 p.89 rules (Saint, apostrophe, period, informal names) against the current edition.
 * Whether CIR 1557 (9 states) may be added as an example. It is not in the repo. TCAAP and Michigan SWB are
   unreleased and must stay out.

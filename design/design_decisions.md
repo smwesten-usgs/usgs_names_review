@@ -319,10 +319,11 @@ Revised build order (each step uses the one before it). The step numbers match `
    without it, keep Mount St. Helens as the one abbreviated Saint, Suggestions to Authors p. 89). Built.
 4. Form comparison. Built in simplified form (decision 16): close spellings, an inserted initial, odd capitals,
    and "&" with "and". Not built: a road's base name across type words.
-5. The informal-name finding (Suggestions to Authors, p. 88). Next.
+5. The informal-name finding (Suggestions to Authors, p. 88). Built as `informal_names.py` (decisions 15 and 19).
 6. The phrase-labels CSV (built as `phrase_labels.py`). The file is per report, named after it, and never overwritten: a rerun keeps existing rows and appends new phrases. It has a `label` column for the reviewer and a `suggested_label` column for an assistant's guess. The labels are recorded but not yet applied to the report. Rejected for now: using the labels to change the report, until the file has been used.
-7. The worksheet integration, with an organization category. Not built.
-8. Later: State abbreviations after place names, and organization-abbreviation consistency.
+7. The worksheet integration. Built as `harvest_rows.py` (decision 21): four finding types go into Table 1. The
+   organization category was not built; organizations stay in the harvest report.
+8. The STA8 style check. Built as `nomenclature_style.py` (decision 22). Later: State abbreviations after place names, and organization-abbreviation consistency.
 
 Step 3 (built): a plural list ("Squirrel, Crawling Stone, Booth, and Buckskin Lakes", "Squirrel and Squaw Lakes",
 "Potomac and James Rivers") names each water body without spelling it out, so a database scan never sees them.
@@ -334,8 +335,10 @@ Known limit: a capitalized word that starts a sentence and is not in the starter
 Lakes") becomes part of the first name. Dropping leading words silently was rejected because it would hide names
 such as "Little Booth Lake".
 
-Status: steps 1 to 4 are built (`name_harvest.py` and `form_comparison.py`, with tests). The harvest writes a
-Markdown report (`--markdown-output`); nothing from it reaches the Word worksheet yet. On the Haskell Lake
+Status: steps 1 to 8 are built (`name_harvest.py`, `form_comparison.py`, `informal_names.py`, `phrase_labels.py`,
+`harvest_rows.py`, and `nomenclature_style.py`, with tests). The harvest writes a
+Markdown report (`--markdown-output`), and `draft_review` adds its main findings to Table 1 of the Word worksheet
+(decision 21). Counts below are from an earlier run, before the heading fix. On the Haskell Lake
 report the classifier
 puts Tower Creek (75 uses), Haskell Lake Lodge, Peace Pipe Lane, Lakeland Airport, Noble Lee Memorial Field,
 and Old Prairie Road in the geographic-not-in-GNIS group, 34 phrases in the organization group, 7 in the Tribal

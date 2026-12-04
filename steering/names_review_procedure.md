@@ -148,11 +148,11 @@ The reviewer completes the worksheet and saves the finished review as `<document
 | Wisconsin GNIS bulk file | `ensure_state_geopackage` downloads any state into the data folder on first use. |
 | GNIS rename lookup (variant to official, BGN date) | Built into `gnis_state_checker.py` |
 | PDF text with page tags, header removal, printed-page offset, contents skip, reference scoping, split-letter label repair, instance counts | `usgs_names_review/document_reader.py` (built, tested). Cover and title pages must be passed as `skip_pages`. |
-| Name harvesting from PDFs | Not built. |
+| Name harvesting from PDFs | `usgs_names_review/name_harvest.py` (built, tested), with `form_comparison.py` (close spellings, unusual capitals), `informal_names.py`, `nomenclature_style.py`, `phrase_labels.py`, and `harvest_rows.py`. It finds names that GNIS and Geolex do not hold. `draft_review` adds its main findings to Table 1, marked NOT VERIFIED (`--no-harvest` turns that off; `--harvest-output FILE` writes the full harvest report). |
 | Whole-document GNIS name scan | `usgs_names_review/gnis_scanner.py` (built, tested). Finds every GNIS name in the text, flags spelling that differs from GNIS, and scans the whole text for flagged words. |
 | Figure pages: find raster-label figures, render pages and zoomed crops | `usgs_names_review/figure_pages.py` (built, tested). PyMuPDF only; writes to a scratch folder. Reading the images is the judgment step. |
 | Reference scoping per document | Built into `document_reader.py` (heading to next "Appendix N." heading; warns if no heading found) |
-| Consistency checks | Not built |
+| Consistency checks | Partly built: `form_comparison.py` finds close spellings and unusual capitals within one document. Consistency across the report, README, and XML is not built. |
 | XML element scoping | Not built |
 | Geolex lookup | `usgs_names_review/geolex_client.py` and `usgs_names_review/geolex_scanner.py` (built, tested). Local cache of all 16,684 units (`geolex/geolex_units.json` in the data folder); `review_writer.draft_row_from_geolex` makes the draft rows. Short forms, plurals, and aquifer-only names are not found. |
 | .docx writer | `usgs_names_review/review_writer.py` (built, tested). Takes a CSV or `ReviewRow` list; also builds Instances text from the PDF reader and draft rows from GNIS results. Needs `python-docx`. |
