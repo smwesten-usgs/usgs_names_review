@@ -29,6 +29,7 @@ from usgs_names_review import (
     gnis_state_checker,
     informal_names,
     name_harvest,
+    nomenclature_style,
     review_writer,
 )
 
@@ -83,6 +84,29 @@ def rows_from_informal_names(
             detail += f" Close GNIS name: '{candidate.closest_gnis_name}'."
         rows.append(_row(phrase.best_form, detail, SOURCE_INFORMAL, _instances(document_label, phrase.pages)))
     return rows
+
+
+def rows_from_style_candidates(
+    candidates: Iterable[nomenclature_style.StyleCandidate], document_label: str
+) -> list[review_writer.ReviewRow]:
+    """Make a row for each name that STA8 says should be lowercase or spelled out.
+
+    Args:
+        candidates: Output of ``nomenclature_style.find_style_candidates``.
+        document_label: Short label used in the Instances column.
+
+    Returns:
+        One row per candidate, with the STA8 page in the Source column.
+    """
+    return [
+        _row(
+            candidate.item.phrase.best_form,
+            f"{candidate.note} Write '{candidate.suggestion}'.",
+            candidate.source,
+            _instances(document_label, candidate.item.phrase.pages),
+        )
+        for candidate in candidates
+    ]
 
 
 def _uses_text(count: int) -> str:
@@ -230,6 +254,7 @@ def build_harvest_rows(
         *rows_from_informal_names(harvest.informal_candidates, document_label),
         *rows_from_similar_names(harvest.similar_pairs, document_label),
         *rows_from_case_oddities(harvest.case_oddities, document_label),
+        *rows_from_style_candidates(harvest.style_candidates, document_label),
     ]
     names_with_rows = taken_names | {row.current_name.casefold() for row in written_rows}
     implied_rows = rows_from_implied_names(harvest.implied_names, document_label, names_with_rows)

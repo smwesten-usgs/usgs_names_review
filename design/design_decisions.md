@@ -513,3 +513,48 @@ unclassified phrases in the worksheet (hundreds of rows, little signal). Leaving
 **Known noise.** Close spellings between list letters and model terms ("Kh B. Layers", "Lake Package" against "LAK
 Package"), and state names two edits apart ("South Dakota" against "North Dakota"). Accepted under decision 20.
 The two example worksheets in `examples/` were made before this change and do not have these rows.
+
+
+## 22. Style check from STA8: aquifer and informal-event names, and spelled-out "Mt." and "Ft."
+
+**Decision.** `nomenclature_style.py` checks harvested phrases against three rules that STA8 states, and adds each hit
+to the harvest report and to Table 1 as a NOT VERIFIED candidate with the STA8 page in the Source column:
+
+1. Aquifer names are informal, so "Aquifer" and "Aquifer System" at the end of a name are lowercase ("Mahomet
+   aquifer"), except for the place name in front (p. 69; p. 70 for the formal versus informal rule).
+2. Names of informal geologic events and of the Quaternary climate classification are lowercase: glaciation,
+   interglaciation, glacial episode, orogeny, terrane ("Wisconsin glaciation", p. 69).
+3. A geographic name has no periods, so "Mt." and "Ft." are spelled out (p. 89, marked under review in our copy).
+
+**Why.** A review of a hydrogeology report (an Illinois river-basin model report) showed that the reviewers made these
+fixes by hand. The rules are in STA8, which the repository already holds, so each hit can cite a page. Each is a
+small word-list rule in the spirit of decision 20: over-identify and let a person decide.
+
+**Rejected.** Citing the North American Stratigraphic Code (a published journal article, not stored here), and
+rules for "aquitard", "Pre-Cambrian", and "Precambrian", which STA8 does not state (they can go in a future word-list
+file with a source). Short unit names in tables ("Wadsworth" with no rank word) need a pass against Geolex and are not
+built. Aquifer-name consistency and rank (zone, aquifer, aquifer system) is not built.
+
+**Check against the Illinois review (general lessons only).** The tool's Geolex scan matched the form fixes for
+Platteville, St. Peter, Maquoketa, Ironton, and a unit that is not in Geolex. It missed short unit names in tables,
+the terminology fixes, informal capitalization of terms such as "fault zone", and all aquifer-naming comments. About a
+third of that review's comments were editorial (order, figures, added detail). The tool also flags non-geologic phrases
+that end in a rank word ("Hydrologic Soil Group"), which is known noise.
+
+
+## 23. Style sources: STA8 first, STA7 only where STA8 is silent
+
+**Decision.** `reference/` holds two editions of Suggestions to Authors. STA8 (8th edition, 2020) is the source for
+a rule. If STA8 says nothing on a subject, STA7 (7th edition) may be used. A rule taken from STA7 says so in its
+Source text ("STA7 p. nn") and names STA8's silence in the decision or code that adds it. If STA8 and STA7 disagree,
+STA8 is followed.
+
+**Why.** The policy asks for conformance with the most recent edition, and STA8 is the most recent in the
+repository. STA7 is longer in some places (it has a full section on naming aquifers and a section on Precambrian
+terms, where STA8 has a short aquifer paragraph and no Precambrian guidance), and some reviewers still cite it. Using
+it only for gaps keeps the current rules first and still sources the older ones.
+
+**Not done yet.** Rules for "aquitard" (use "confining unit") and "Precambrian" (Archean and Proterozoic) would come
+from STA7, because STA8 does not state them. They are not built.
+
+**Page numbers.** STA8: printed page = PDF page minus 22. STA7 page offsets are not recorded here.

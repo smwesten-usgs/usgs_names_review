@@ -150,6 +150,9 @@ code that catches most odd items, not all.
 * **Fixed regression:** the heading marker once split sans-serif map labels ("Ike Walton. Lake."). A heading must
   now be at least as large as the body text. Old reports made before this fix, including the Upper Mississippi
   labels CSV, may still show the artifact.
+* **Style check** (decision 22): `nomenclature_style.py` flags capitalized aquifer names, informal geologic event
+  names, and "Mt."/"Ft.", citing STA8 pages 69 and 89. Known gaps from the Illinois review: short unit names in
+  tables, terminology without an STA8 source (aquitard, Pre-Cambrian), and aquifer-name consistency and rank.
 * **Known issue:** a geologic term that looks like a place ("Wisconsin Valley lobe") shows up as a possible
   informal name. A fix needs the word after the name, so it belongs with the geologic gaps (priority item 5).
 

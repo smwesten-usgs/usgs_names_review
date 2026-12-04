@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING
 from usgs_names_review import document_reader, gnis_scanner, gnis_state_checker
 
 if TYPE_CHECKING:
-    from usgs_names_review import form_comparison, informal_names
+    from usgs_names_review import form_comparison, informal_names, nomenclature_style
 
 # --- Constants --------------------------------------------------------------------------------
 
@@ -954,6 +954,7 @@ class HarvestResult:
         similar_pairs: Pairs of names with close spellings (``form_comparison``).
         case_oddities: Names written with unusual capitals (``form_comparison``).
         informal_candidates: Capitalized place names that GNIS lacks (``informal_names``).
+        style_candidates: Names that STA8 says should be lowercase or spelled out (``nomenclature_style``).
     """
 
     classified: list[ClassifiedPhrase]
@@ -962,6 +963,7 @@ class HarvestResult:
     similar_pairs: list[form_comparison.SimilarNamePair]
     case_oddities: list[form_comparison.CaseOddity]
     informal_candidates: list[informal_names.InformalNameCandidate]
+    style_candidates: list[nomenclature_style.StyleCandidate] = dataclasses.field(default_factory=list)
 
 
 def run_harvest(
@@ -980,7 +982,7 @@ def run_harvest(
         The classified phrases and the results of the later steps.
     """
     # Imported here because these modules import this one.
-    from usgs_names_review import form_comparison, informal_names
+    from usgs_names_review import form_comparison, informal_names, nomenclature_style
 
     head_words = build_head_word_table(gnis_index.official_records())
     implied_names = find_implied_names(document, head_words)
@@ -999,6 +1001,7 @@ def run_harvest(
         informal_candidates=informal_names.find_informal_names(
             classified, [record.name for record in gnis_index.official_records()]
         ),
+        style_candidates=nomenclature_style.find_style_candidates(classified),
     )
 
 
@@ -1022,7 +1025,7 @@ def write_harvest_markdown(
         FileExistsError: If the file exists and ``overwrite`` is false.
     """
     # Imported here because these modules import this one.
-    from usgs_names_review import form_comparison, informal_names
+    from usgs_names_review import form_comparison, informal_names, nomenclature_style
 
     if output_path.exists() and not overwrite:
         raise FileExistsError(f"{output_path} exists. Use --overwrite to replace it.")
@@ -1030,6 +1033,9 @@ def write_harvest_markdown(
     informal_section = informal_names.build_markdown_section(harvest.informal_candidates)
     if informal_section is not None:
         extra_sections.append(informal_section)
+    style_section = nomenclature_style.build_markdown_section(harvest.style_candidates)
+    if style_section is not None:
+        extra_sections.append(style_section)
     report = build_markdown_report(harvest.classified, source_name, states, harvest.implied_names, extra_sections)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(report, encoding="utf-8", newline="\n")
@@ -1080,7 +1086,7 @@ def main() -> None:
 
     print(
         f"similar-spelling pairs: {len(similar_pairs)}; unusual-capital forms: {len(case_oddities)}; "
-        f"possible informal names: {len(informal_candidates)}"
+        f"possible informal names: {len(informal_candidates)}; possible style changes: {len(harvest.style_candidates)}"
     )
     by_label = group_by_label(classified)
     print(f"{len(classified)} phrases; head words known: {len(head_words)}; implied names: {len(implied_names)}")

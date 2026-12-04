@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import collections
 
-from usgs_names_review import form_comparison, gnis_state_checker, informal_names, review_writer
+from usgs_names_review import form_comparison, gnis_state_checker, informal_names, nomenclature_style, review_writer
 from usgs_names_review import harvest_rows as rows_module
 from usgs_names_review import name_harvest as harvest
 
@@ -33,6 +33,7 @@ def make_result(
     case_oddities: list[form_comparison.CaseOddity] | None = None,
     informal_candidates: list[informal_names.InformalNameCandidate] | None = None,
     implied_names: list[harvest.ImpliedName] | None = None,
+    style_candidates: list[nomenclature_style.StyleCandidate] | None = None,
 ) -> harvest.HarvestResult:
     """Build a harvest result with only the parts a test needs."""
     return harvest.HarvestResult(
@@ -42,6 +43,7 @@ def make_result(
         similar_pairs=similar_pairs or [],
         case_oddities=case_oddities or [],
         informal_candidates=informal_candidates or [],
+        style_candidates=style_candidates or [],
     )
 
 
@@ -143,3 +145,13 @@ def test_a_long_list_of_official_names_is_shortened() -> None:
     shortened = rows_module._shorten_name_list("A Lake; B Lake; C Lake; D Lake; E Lake")
     assert shortened == "A Lake; B Lake; C Lake (and 2 more)"
     assert rows_module._shorten_name_list("A Lake; B Lake") == "A Lake; B Lake"
+
+
+def test_a_style_candidate_row_gives_the_lowercase_form_and_the_sta8_page() -> None:
+    candidates = nomenclature_style.find_style_candidates([make_item("Mahomet Aquifer", harvest.LABEL_UNCLASSIFIED)])
+    rows = rows_module.build_harvest_rows(make_result(style_candidates=candidates), LABEL)
+    assert [row.current_name for row in rows] == ["Mahomet Aquifer"]
+    assert rows[0].preferred_name.startswith("NOT VERIFIED: ")
+    assert "Write 'Mahomet aquifer'." in rows[0].preferred_name
+    assert "p. 69" in rows[0].preferred_name
+    assert "STA8 p. 69" in rows[0].source
